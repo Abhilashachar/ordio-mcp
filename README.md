@@ -75,7 +75,25 @@ claude mcp add --transport http ordio https://<your-host>/mcp \
   --header "Authorization: Bearer <clerk-session-token>"
 ```
 
-**OAuth sign-in** (what the ChatGPT and Claude connector directories require) is prepared but not live: set `ORDIO_OAUTH_ISSUER` and the server publishes RFC 9728 metadata at `/.well-known/oauth-protected-resource` and answers 401 with a `resource_metadata` challenge. The ordio API does not accept OAuth access tokens yet; see [Status](#status).
+### OAuth sign-in (ChatGPT, Claude and other connector directories)
+
+Clerk is the authorization server; ordio stays Clerk-only. With OAuth configured:
+
+1. A client calls `POST /mcp` with no token and gets `401` with `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"`.
+2. It reads that metadata, finds Clerk as the authorization server, registers itself there (dynamic client registration) and sends the person through Clerk sign-in and consent, where they pick the ordio location(s) to grant.
+3. It calls `/mcp` with the Clerk OAuth access token. This server asks the API which locations the token was granted (`GET /api/v1/assistant/locations`), uses the default one (or `X-Ordio-Org-Id` among the granted ones), and tells the model which location it is in.
+4. The API checks every call itself: Clerk's signature or verify endpoint, `aud` = this server's `/mcp` URL (so a token issued to any other app is refused), the location granted on consent, and current membership. Permissions are the person's ordio role, as in the app.
+
+OAuth tokens reach only the assistant tool routes, so the REST-backed resources are left out for OAuth callers; the tools cover the same data.
+
+**To turn it on** (one time):
+
+| Where | What |
+|-------|------|
+| Clerk dashboard → OAuth applications | Enable **dynamic client registration**, **Include audience** (the `aud` claim), and organization selection on the consent screen |
+| ordio-api env | `MCP_OAUTH_AUDIENCE=https://<your-host>/mcp` (without it the API refuses every OAuth token) |
+| this server's env | `ORDIO_MCP_TRANSPORT=http`, `ORDIO_MCP_PUBLIC_URL=https://<your-host>`, `ORDIO_OAUTH_ISSUER=https://<clerk-frontend-api>` |
+| hosting | serve this process at `https://<your-host>` |
 
 ### Local (stdio): Claude Desktop, Claude Code, Windsurf
 
@@ -144,11 +162,10 @@ src/
 
 ## Status
 
-Version `0.3.0`. Tools, annotations and the streamable HTTP transport are done. Still to come before listing in the ChatGPT and Claude connector directories:
+Version `0.3.0`: every assistant tool with MCP annotations, streamable HTTP, and Clerk OAuth sign-in (API + server sides built and tested). Still open:
 
-1. **OAuth sign-in:** ordio-api accepting Clerk OAuth access tokens (they carry no `org_id`, so a location picker is part of it), plus enabling Clerk's OAuth server with dynamic client registration.
-2. **Confirm-gated writes from MCP:** today they preview only (see above). Running them needs a human-confirmation path the model cannot answer, such as MCP elicitation.
-3. **Hosting** at a stable HTTPS origin.
+1. **The one-time OAuth setup above:** the Clerk dashboard toggles, the two env values, and HTTPS hosting.
+2. **Confirm-gated writes from MCP:** they preview only. Running them needs a human-confirmation path the model cannot answer, such as MCP elicitation.
 
 ## License
 

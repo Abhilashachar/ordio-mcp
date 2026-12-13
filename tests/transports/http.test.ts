@@ -3,11 +3,13 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { createHttpHandler, orgIdFor } from '../../src/transports/http.js';
+import { createHttpHandler, orgIdFor, isOAuthAccessToken } from '../../src/transports/http.js';
 
 // A JWT-shaped token whose payload carries org_id (signature irrelevant: the API verifies).
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const TOKEN = `${b64({ alg: 'none' })}.${b64({ sub: 'user_1', org_id: 'org_A' })}.sig`;
+const OAUTH = 'oat_good';
+const OAUTH_NO_GRANT = 'oat_nogrant';
 
 const seen: Array<{ method: string; url: string; auth?: string; body?: unknown }> = [];
 
@@ -18,7 +20,17 @@ const api = http.createServer((req, res) => {
   req.on('end', () => {
     seen.push({ method: req.method!, url: req.url!, auth: req.headers.authorization, body: raw ? JSON.parse(raw) : undefined });
     res.setHeader('Content-Type', 'application/json');
-    if (req.headers.authorization !== `Bearer ${TOKEN}`) {
+    if (req.url === '/api/v1/assistant/locations') {
+      if (req.headers.authorization === `Bearer ${OAUTH}`) {
+        res.end(JSON.stringify({ locations: [{ id: 'org_A', name: 'College St' }, { id: 'org_B', name: 'Queen St' }] }));
+      } else if (req.headers.authorization === `Bearer ${OAUTH_NO_GRANT}`) {
+        res.end(JSON.stringify({ locations: [] }));
+      } else {
+        res.writeHead(401).end(JSON.stringify({ error: 'Invalid or expired token' }));
+      }
+      return;
+    }
+    if (![`Bearer ${TOKEN}`, `Bearer ${OAUTH}`].includes(req.headers.authorization ?? '')) {
       res.writeHead(401).end(JSON.stringify({ error: 'Invalid or expired token' }));
       return;
     }
@@ -63,10 +75,10 @@ afterAll(() => {
   api.close();
 });
 
-async function connect(token = TOKEN) {
+async function connect(token = TOKEN, extra: Record<string, string> = {}) {
   const client = new Client({ name: 'test', version: '1' });
   await client.connect(new StreamableHTTPClientTransport(new URL(`${mcpUrl}/mcp`), {
-    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    requestInit: { headers: { Authorization: `Bearer ${token}`, ...extra } },
   }));
   return client;
 }
@@ -132,6 +144,61 @@ describe('streamable HTTP transport', () => {
   });
 });
 
+describe('OAuth access tokens', () => {
+  it('act in the default granted location and say which one', async () => {
+    const client = await connect(OAUTH);
+    expect(client.getInstructions()).toContain('"College St"');
+    expect(client.getInstructions()).toContain('Queen St');
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name)).toContain('list_shifts');
+    const out = await client.callTool({ name: 'list_shifts', arguments: {} });
+    expect(JSON.stringify(out.content)).toContain('Morning');
+    const exec = seen.filter((x) => x.url === '/api/v1/orgs/org_A/assistant/tools/list_shifts').pop();
+    expect(exec?.auth).toBe(`Bearer ${OAUTH}`);
+    // REST-backed resources are left out: those routes take session tokens only.
+    await expect(client.listResources()).rejects.toThrow();
+    await client.close();
+  });
+
+  it('X-Ordio-Org-Id picks only among granted locations', async () => {
+    const res = await fetch(`${mcpUrl}/mcp`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${OAUTH}`, 'x-ordio-org-id': 'org_Z', 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it('403 with a reconnect hint when no location was granted', async () => {
+    const res = await fetch(`${mcpUrl}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${OAUTH_NO_GRANT}` }, body: '{}' });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toContain('Reconnect');
+  });
+
+  it('401 with the OAuth challenge when the API rejects the token', async () => {
+    const res = await fetch(`${mcpUrl}/mcp`, { method: 'POST', headers: { authorization: 'Bearer oat_revoked' }, body: '{}' });
+    expect(res.status).toBe(401);
+    expect(res.headers.get('www-authenticate')).toContain('resource_metadata=');
+  });
+});
+
+describe('location ids never reach a URL path unvalidated', () => {
+  it.each(['..', 'x/../../../companies', '../companies/ID/shifts#', 'org_A/../org_B', '%2e%2e'])('refuses X-Ordio-Org-Id %j', async (bad) => {
+    const before = seen.length;
+    const res = await fetch(`${mcpUrl}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'x-ordio-org-id': bad }, body: '{}' });
+    expect(res.status).toBe(400);
+    expect(seen.length).toBe(before); // nothing was sent upstream
+  });
+});
+
+describe('isOAuthAccessToken', () => {
+  it('tells OAuth tokens from session JWTs', () => {
+    expect(isOAuthAccessToken('oat_x')).toBe(true);
+    expect(isOAuthAccessToken(`${b64({ typ: 'at+jwt' })}.${b64({})}.s`)).toBe(true);
+    expect(isOAuthAccessToken(TOKEN)).toBe(false);
+  });
+});
+
 describe('orgIdFor', () => {
   it('prefers the X-Ordio-Org-Id header, then org_id, active_org_id, o.id', () => {
     expect(orgIdFor(TOKEN, 'org_H')).toBe('org_H');
@@ -139,5 +206,7 @@ describe('orgIdFor', () => {
     expect(orgIdFor(`x.${b64({ active_org_id: 'org_B' })}.y`, undefined)).toBe('org_B');
     expect(orgIdFor(`x.${b64({ o: { id: 'org_C' } })}.y`, undefined)).toBe('org_C');
     expect(orgIdFor('not-a-jwt', undefined)).toBeUndefined();
+    expect(orgIdFor(TOKEN, '../x')).toBeUndefined();
+    expect(orgIdFor(`x.${b64({ org_id: 'org_A/../b' })}.y`, undefined)).toBeUndefined();
   });
 });

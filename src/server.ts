@@ -14,10 +14,15 @@ const INSTRUCTIONS = [
 ].join(' ');
 
 /** One MCP server bound to one caller's client and manifest. */
-export function buildServer(client: OrdioClient, manifest: Manifest): McpServer {
-  const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS });
+/**
+ * `resources: false` for OAuth callers: the resources read general REST routes,
+ * which accept only session tokens (OAuth is confined to the assistant tool
+ * routes). The tools cover the same data.
+ */
+export function buildServer(client: OrdioClient, manifest: Manifest, locationNote = '', opts: { resources?: boolean } = {}): McpServer {
+  const server = new McpServer(SERVER_INFO, { instructions: locationNote ? `${INSTRUCTIONS} ${locationNote}` : INSTRUCTIONS });
   registerCatalogTools(server, client, manifest);
-  registerOrganizationResources(server, client);
+  if (opts.resources !== false) registerOrganizationResources(server, client);
   registerWorkflowPrompts(server);
   return server;
 }

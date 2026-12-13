@@ -21,20 +21,42 @@ const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Expose-Headers': 'Mcp-Session-Id, WWW-Authenticate',
 };
 
-/**
- * The organization a request acts in: an explicit X-Ordio-Org-Id header, else
- * the token's own org claim. Decoded, not verified — the API verifies the
- * token and rejects an org that does not match it, so this only picks the URL.
- */
-export function orgIdFor(token: string, header: string | undefined): string | undefined {
-  if (header) return header;
+/** An ordio location id. Anything else is refused before it can reach a URL path (`..`, `#`, `/`). */
+const ORG_ID = /^org_[A-Za-z0-9]+$/;
+const validOrg = (id: unknown): string | undefined => (typeof id === 'string' && ORG_ID.test(id) ? id : undefined);
+
+function jwtPart(token: string, index: number): Record<string, unknown> | undefined {
   try {
-    const payload = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8'));
-    const org = payload.org_id ?? payload.active_org_id ?? payload.o?.id;
-    return typeof org === 'string' && org ? org : undefined;
+    return JSON.parse(Buffer.from(token.split('.')[index] ?? '', 'base64url').toString('utf8'));
   } catch {
     return undefined;
   }
+}
+
+/** A Clerk OAuth access token: opaque `oat_…`, or an RFC 9068 JWT (`typ: at+jwt`). */
+export function isOAuthAccessToken(token: string): boolean {
+  if (token.startsWith('oat_')) return true;
+  if (token.split('.').length !== 3) return false;
+  const typ = jwtPart(token, 0)?.typ;
+  return typ === 'at+jwt' || typ === 'application/at+jwt';
+}
+
+/**
+ * For a session token, the organization a request acts in: an explicit
+ * X-Ordio-Org-Id header, else the token's own org claim. Decoded, not verified:
+ * the API verifies the token and rejects an org that does not match it, so
+ * this only picks the URL. Either way the id must look like an ordio org id.
+ */
+export function orgIdFor(token: string, header: string | undefined): string | undefined {
+  if (header !== undefined) return validOrg(header);
+  const payload = jwtPart(token, 1) as { org_id?: unknown; active_org_id?: unknown; o?: { id?: unknown } } | undefined;
+  return validOrg(payload?.org_id ?? payload?.active_org_id ?? payload?.o?.id);
+}
+
+/** Pass an API refusal through with its own status (502 only when the API itself failed). */
+function upstreamStatus(err: unknown): number {
+  if (err instanceof OrdioApiError && err.statusCode >= 400 && err.statusCode < 500) return err.statusCode;
+  return 502;
 }
 
 function json(res: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) {
@@ -99,10 +121,38 @@ export function createHttpHandler(config: Config) {
       return;
     }
     const token = auth.slice(7);
-    const orgHeader = req.headers['x-ordio-org-id'];
-    const orgId = orgIdFor(token, Array.isArray(orgHeader) ? orgHeader[0] : orgHeader);
+    const rawHeader = req.headers['x-ordio-org-id'];
+    const orgHeader = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+
+    let orgId: string | undefined;
+    let locationNote = '';
+    try {
+      if (isOAuthAccessToken(token)) {
+        // An OAuth token names no active org; the API says which locations the
+        // person granted this app, default first. The API checks the grant again
+        // on every call, so this only chooses among them.
+        const locations = await new OrdioClient({ apiBaseUrl: config.apiBaseUrl, apiKey: token, orgId: '' }).getOAuthLocations();
+        const chosen = orgHeader !== undefined ? locations.find((l) => l.id === validOrg(orgHeader)) : locations[0];
+        if (!chosen) {
+          json(res, 403, { error: orgHeader !== undefined ? 'That location was not granted to this app' : 'No ordio location was granted to this app. Reconnect and choose a location.' });
+          return;
+        }
+        orgId = chosen.id;
+        const others = locations.filter((l) => l.id !== chosen.id).map((l) => l.name);
+        locationNote = `You are working in the ordio location "${chosen.name}".` + (others.length ? ` The person also granted: ${others.join(', ')}.` : '');
+      } else {
+        orgId = orgIdFor(token, orgHeader);
+      }
+    } catch (err) {
+      if (err instanceof OrdioApiError && err.statusCode === 401) {
+        unauthorized(res, 'Invalid or expired token');
+        return;
+      }
+      json(res, upstreamStatus(err), { error: err instanceof Error ? err.message : String(err) });
+      return;
+    }
     if (!orgId) {
-      json(res, 400, { error: 'No ordio location: sign in with a location selected, or send X-Ordio-Org-Id' });
+      json(res, 400, { error: 'No valid ordio location: sign in with a location selected, or send X-Ordio-Org-Id (org_…)' });
       return;
     }
 
@@ -118,15 +168,12 @@ export function createHttpHandler(config: Config) {
         unauthorized(res, 'Invalid or expired token');
         return;
       }
-      if (err instanceof OrdioApiError && err.statusCode === 403) {
-        json(res, 403, { error: err.message });
-        return;
-      }
-      json(res, 502, { error: `ordio API unavailable: ${err instanceof Error ? err.message : String(err)}` });
+      const status = upstreamStatus(err);
+      json(res, status, { error: status === 502 ? `ordio API unavailable: ${err instanceof Error ? err.message : String(err)}` : err instanceof Error ? err.message : String(err) });
       return;
     }
 
-    const server = buildServer(client, manifest);
+    const server = buildServer(client, manifest, locationNote, { resources: !isOAuthAccessToken(token) });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
       void transport.close();

@@ -5,6 +5,9 @@
 
 import { buildApiError } from './utils/errors.js';
 
+/** Every upstream call gives up after this, so a hung API cannot pin sockets. */
+const TIMEOUT_MS = 30_000;
+
 export class OrdioClient {
   private readonly baseUrl: string;
   private readonly orgId: string;
@@ -40,7 +43,7 @@ export class OrdioClient {
    */
   async getToolManifest(): Promise<{ tools: unknown[]; version?: string }> {
     // surface=mcp: only tools the MCP surface can serve, each with MCP annotations.
-    const res = await fetch(`${this.assistantUrl()}?surface=mcp`, { method: 'GET', headers: this.headers });
+    const res = await fetch(`${this.assistantUrl()}?surface=mcp`, { method: 'GET', headers: this.headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) {
       throw buildApiError(res.status, await res.json().catch(() => null));
     }
@@ -55,7 +58,7 @@ export class OrdioClient {
     const body = { args };
     const res = await fetch(this.assistantUrl(name), {
       method: 'POST',
-      headers: this.headers,
+      headers: this.headers, signal: AbortSignal.timeout(TIMEOUT_MS),
       body: JSON.stringify(body),
     });
     if (!res.ok) {
@@ -76,7 +79,7 @@ export class OrdioClient {
       const qs = params.toString();
       if (qs) url += `?${qs}`;
     }
-    const res = await fetch(url, { method: 'GET', headers: this.headers });
+    const res = await fetch(url, { method: 'GET', headers: this.headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
     return this.parseResponse<T>(res);
   }
 
@@ -84,7 +87,7 @@ export class OrdioClient {
     const url = path.startsWith('/') ? this.url(path) : this.orgUrl(path);
     const res = await fetch(url, {
       method: 'POST',
-      headers: this.headers,
+      headers: this.headers, signal: AbortSignal.timeout(TIMEOUT_MS),
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     return this.parseResponse<T>(res);
@@ -94,7 +97,7 @@ export class OrdioClient {
     const url = path.startsWith('/') ? this.url(path) : this.orgUrl(path);
     const res = await fetch(url, {
       method: 'PATCH',
-      headers: this.headers,
+      headers: this.headers, signal: AbortSignal.timeout(TIMEOUT_MS),
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     return this.parseResponse<T>(res);
@@ -102,8 +105,16 @@ export class OrdioClient {
 
   async delete<T>(path: string): Promise<T> {
     const url = path.startsWith('/') ? this.url(path) : this.orgUrl(path);
-    const res = await fetch(url, { method: 'DELETE', headers: this.headers });
+    const res = await fetch(url, { method: 'DELETE', headers: this.headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
     return this.parseResponse<T>(res);
+  }
+
+  /** For a Clerk OAuth access token: the locations it may act in, default first. */
+  async getOAuthLocations(): Promise<Array<{ id: string; name: string }>> {
+    const res = await fetch(this.url('/assistant/locations'), { method: 'GET', headers: this.headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw buildApiError(res.status, body);
+    return Array.isArray(body?.locations) ? body.locations : [];
   }
 
   private async parseResponse<T>(res: Response): Promise<T> {
