@@ -156,27 +156,26 @@ export function createHttpHandler(config: Config) {
 
     let orgId: string | undefined;
     let locationNote = '';
-    let readOnly = false;
+    let multiLocations: Array<{ id: string; name: string }> | undefined;
     try {
       if (oauth) {
-        // An OAuth token names no active org; the API says which locations the
-        // person granted this app. The API re-checks the grant (and, for a
-        // per-location URL, the token's audience) on every call.
+        // The API says which locations this person's token may act in (all their
+        // current ones, unless they chose some on consent or connected to a
+        // per-location address). It re-checks on every call.
         const locations = await new OrdioClient({ apiBaseUrl: config.apiBaseUrl, apiKey: token, orgId: '' }).getOAuthLocations();
-        let chosen = orgHeader !== undefined ? locations.find((l) => l.id === validOrg(orgHeader)) : locations[0];
+        const chosen = orgHeader !== undefined ? locations.find((l) => l.id === validOrg(orgHeader)) : locations[0];
         if (!chosen) {
           json(res, 403, {
             error: orgHeader !== undefined
               ? 'That location was not granted to this app'
-              : 'No ordio location was granted to this app. Reconnect and choose a location.',
+              : 'This ordio account has no location this app may use.',
           });
           return;
         }
-        if (orgHeader === undefined && locations.length > 1 && config.publicUrl) {
-          // Several locations and none chosen: never guess where a change goes.
-          readOnly = true;
-          const urls = locations.map((l) => `"${safeName(l.name)}": ${config.publicUrl}/mcp/${l.id}`).join('; ');
-          locationNote = `This person has several ordio locations, so only read tools are available here, showing "${safeName(chosen.name)}". To work in one location, including making changes, connect to its own address: ${urls}.`;
+        if (orgHeader === undefined && locations.length > 1) {
+          multiLocations = locations;
+          const names = locations.map((l) => `"${safeName(l.name)}" (${l.id})`).join(', ');
+          locationNote = `This person works in several ordio locations: ${names}. Every tool takes a required location; when the person has not said which one, ask rather than guess, and never make a change in a location they did not name.`;
         } else {
           locationNote = `You are working in the ordio location "${safeName(chosen.name)}".`;
         }
@@ -193,17 +192,30 @@ export function createHttpHandler(config: Config) {
       return;
     }
     if (!orgId) {
-      json(res, 400, { error: 'No valid ordio location: sign in with a location selected, use /mcp/<org_id>, or send X-Ordio-Org-Id' });
+      json(res, 400, { error: 'No valid ordio location: use /mcp/<org_id> or send X-Ordio-Org-Id' });
       return;
     }
 
-    const client = new OrdioClient({ apiBaseUrl: config.apiBaseUrl, apiKey: token, orgId });
+    const clientFor = (id: string) => new OrdioClient({ apiBaseUrl: config.apiBaseUrl, apiKey: token, orgId: id });
+    const client = clientFor(orgId);
 
     // Fetched per request so tools always match the caller's current permissions.
-    // ponytail: one API round-trip per MCP request; cache per token for ~60s if latency matters.
+    // Several locations: the union of their catalogs; the API still refuses a
+    // tool in a location where the person's role does not allow it.
+    // ponytail: one API round-trip per location per MCP request; cache per token for ~60s if latency matters.
     let manifest: Manifest;
     try {
-      manifest = await client.getToolManifest();
+      if (multiLocations) {
+        const all = await Promise.all(multiLocations.map((l) => clientFor(l.id).getToolManifest()));
+        const byName = new Map<string, unknown>();
+        for (const m of all) for (const t of Array.isArray(m.tools) ? m.tools : []) {
+          const name = (t as CatalogTool).name;
+          if (!byName.has(name)) byName.set(name, t);
+        }
+        manifest = { tools: [...byName.values()] };
+      } else {
+        manifest = await client.getToolManifest();
+      }
     } catch (err) {
       if (err instanceof OrdioApiError && err.statusCode === 401) {
         unauthorized(res, 'Invalid or expired token', path);
@@ -213,12 +225,11 @@ export function createHttpHandler(config: Config) {
       json(res, status, { error: status === 502 ? `ordio API unavailable: ${err instanceof Error ? err.message : String(err)}` : err instanceof Error ? err.message : String(err) });
       return;
     }
-    if (readOnly) {
-      const tools = Array.isArray(manifest.tools) ? manifest.tools : [];
-      manifest = { ...manifest, tools: tools.filter((t) => (t as CatalogTool).annotations?.readOnlyHint === true) };
-    }
 
-    const server = buildServer(client, manifest, locationNote, { resources: !oauth });
+    const server = buildServer(client, manifest, locationNote, {
+      resources: !oauth,
+      multi: multiLocations ? { locations: multiLocations, clientFor } : undefined,
+    });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
       void transport.close();

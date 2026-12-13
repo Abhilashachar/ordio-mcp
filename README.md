@@ -83,7 +83,7 @@ Clerk is the authorization server; ordio stays Clerk-only. With OAuth configured
 2. It reads that metadata, finds Clerk as the authorization server, registers itself there (dynamic client registration) and sends the person through Clerk sign-in and consent, where they pick the ordio location(s) to grant.
 3. It calls the server with the Clerk OAuth access token. The server asks the API which locations the token was granted (`GET /api/v1/assistant/locations`):
    - **One location:** everything works at `/mcp`.
-   - **Several locations at `/mcp`:** only read tools are offered (a change never lands in a guessed location), and the model is told each location's own address.
+   - **Several locations at `/mcp`:** every tool, each with a required `location` argument listing the person's locations; the model is told to ask when the person has not said which. Nothing is guessed.
    - **`/mcp/<org_id>`:** that one location, every tool. Connect a client to this address to work in a specific location; its OAuth token is then bound to that location by audience.
 4. The API checks every call itself: Clerk's signature or verify endpoint, `aud` = this server's `/mcp` (or `/mcp/<org_id>`) URL so a token issued to any other app is refused, not banned or locked in Clerk, the location granted on consent, and current membership. Permissions are the person's ordio role, as in the app.
 
