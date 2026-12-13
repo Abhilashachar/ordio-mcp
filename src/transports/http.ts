@@ -35,6 +35,14 @@ function jwtPart(token: string, index: number): Record<string, unknown> | undefi
 }
 
 /** A Clerk OAuth access token: opaque `oat_…`, or an RFC 9068 JWT (`typ: at+jwt`). */
+/**
+ * Clerk API key (`ak_`): a headless agent's read-only credential. The API
+ * resolves its locations like an OAuth token's and lists only read tools for it.
+ */
+export function isClerkApiKey(token: string): boolean {
+  return token.startsWith('ak_') && token.length > 3;
+}
+
 export function isOAuthAccessToken(token: string): boolean {
   if (token.startsWith('oat_')) return true;
   if (token.split('.').length !== 3) return false;
@@ -152,7 +160,8 @@ export function createHttpHandler(config: Config) {
     const token = auth.slice(7);
     const rawHeader = req.headers['x-ordio-org-id'];
     const orgHeader = pathOrg ?? (Array.isArray(rawHeader) ? rawHeader[0] : rawHeader);
-    const oauth = isOAuthAccessToken(token);
+    // OAuth tokens and Clerk API keys name no org: the API says which locations they may use.
+    const oauth = isOAuthAccessToken(token) || isClerkApiKey(token);
 
     let orgId: string | undefined;
     let locationNote = '';

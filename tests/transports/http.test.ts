@@ -3,13 +3,14 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { createHttpHandler, orgIdFor, isOAuthAccessToken, safeName } from '../../src/transports/http.js';
+import { createHttpHandler, orgIdFor, isOAuthAccessToken, isClerkApiKey, safeName } from '../../src/transports/http.js';
 
 // A JWT-shaped token whose payload carries org_id (signature irrelevant: the API verifies).
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const TOKEN = `${b64({ alg: 'none' })}.${b64({ sub: 'user_1', org_id: 'org_A' })}.sig`;
 const OAUTH = 'oat_good';
 const OAUTH_NO_GRANT = 'oat_nogrant';
+const API_KEY = 'ak_fleet';
 
 const seen: Array<{ method: string; url: string; auth?: string; body?: unknown }> = [];
 
@@ -21,7 +22,9 @@ const api = http.createServer((req, res) => {
     seen.push({ method: req.method!, url: req.url!, auth: req.headers.authorization, body: raw ? JSON.parse(raw) : undefined });
     res.setHeader('Content-Type', 'application/json');
     if (req.url === '/api/v1/assistant/locations') {
-      if (req.headers.authorization === `Bearer ${OAUTH}`) {
+      if (req.headers.authorization === `Bearer ${API_KEY}`) {
+        res.end(JSON.stringify({ locations: [{ id: 'org_A', name: 'College St' }, { id: 'org_B', name: 'Queen St' }] }));
+      } else if (req.headers.authorization === `Bearer ${OAUTH}`) {
         res.end(JSON.stringify({ locations: [{ id: 'org_A', name: 'College St' }, { id: 'org_B', name: 'Queen St' }] }));
       } else if (req.headers.authorization === `Bearer ${OAUTH_NO_GRANT}`) {
         res.end(JSON.stringify({ locations: [] }));
@@ -30,7 +33,7 @@ const api = http.createServer((req, res) => {
       }
       return;
     }
-    if (![`Bearer ${TOKEN}`, `Bearer ${OAUTH}`].includes(req.headers.authorization ?? '')) {
+    if (![`Bearer ${TOKEN}`, `Bearer ${OAUTH}`, `Bearer ${API_KEY}`].includes(req.headers.authorization ?? '')) {
       res.writeHead(401).end(JSON.stringify({ error: 'Invalid or expired token' }));
       return;
     }
@@ -266,5 +269,29 @@ describe('orgIdFor', () => {
     expect(orgIdFor('not-a-jwt', undefined)).toBeUndefined();
     expect(orgIdFor(TOKEN, '../x')).toBeUndefined();
     expect(orgIdFor(`x.${b64({ org_id: 'org_A/../b' })}.y`, undefined)).toBeUndefined();
+  });
+});
+
+describe('Clerk API keys', () => {
+  it('a per-location address resolves the key like an OAuth token and calls the API with it', async () => {
+    const client = await connect(API_KEY, {}, '/mcp/org_A');
+    expect(client.getInstructions()).toContain('"College St"');
+    await client.callTool({ name: 'list_shifts', arguments: {} });
+    const exec = seen.filter((x) => x.url.endsWith('/assistant/tools/list_shifts')).pop();
+    expect(exec?.url).toBe('/api/v1/orgs/org_A/assistant/tools/list_shifts');
+    expect(exec?.auth).toBe(`Bearer ${API_KEY}`);
+    await expect(client.listResources()).rejects.toThrow();
+    await client.close();
+  });
+
+  it('a location the key cannot use is 403', async () => {
+    const res = await fetch(`${mcpUrl}/mcp/org_Z`, { method: 'POST', headers: { authorization: `Bearer ${API_KEY}` }, body: '{}' });
+    expect(res.status).toBe(403);
+  });
+
+  it('isClerkApiKey', () => {
+    expect(isClerkApiKey('ak_x')).toBe(true);
+    expect(isClerkApiKey('ak_')).toBe(false);
+    expect(isClerkApiKey('oat_x')).toBe(false);
   });
 });
