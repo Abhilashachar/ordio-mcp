@@ -116,7 +116,7 @@ describe('streamable HTTP transport', () => {
   it('401s with an OAuth resource_metadata challenge when the token is missing or rejected', async () => {
     const none = await fetch(`${mcpUrl}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     expect(none.status).toBe(401);
-    expect(none.headers.get("www-authenticate")).toBe('Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp"');
+    expect(none.headers.get("www-authenticate")).toBe('Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp", scope="openid profile email offline_access"');
 
     const bad = `${b64({})}.${b64({ org_id: 'org_A' })}.x`;
     const rejected = await fetch(`${mcpUrl}/mcp`, {
@@ -129,9 +129,11 @@ describe('streamable HTTP transport', () => {
 
   it('a per-location address points its 401 at its own metadata', async () => {
     const res = await fetch(`${mcpUrl}/mcp/org_B`, { method: 'POST', body: '{}' });
-    expect(res.headers.get('www-authenticate')).toBe('Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp/org_B"');
+    expect(res.headers.get('www-authenticate')).toBe('Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp/org_B", scope="openid profile email offline_access"');
     const meta = await (await fetch(`${mcpUrl}/.well-known/oauth-protected-resource/mcp/org_B`)).json();
     expect(meta.resource).toBe('https://mcp.example.com/mcp/org_B');
+    // Clerk refuses user:org:read to CIMD clients: never ask for it.
+    expect(meta.scopes_supported).toEqual(['openid', 'profile', 'email', 'offline_access']);
     expect((await fetch(`${mcpUrl}/.well-known/oauth-protected-resource/mcp/../x`)).status).toBe(404);
   });
 
@@ -148,6 +150,7 @@ describe('streamable HTTP transport', () => {
       authorization_servers: ['https://clerk.example.com'],
       bearer_methods_supported: ['header'],
       resource_name: 'ordio',
+      scopes_supported: ['openid', 'profile', 'email', 'offline_access'],
     });
   });
 

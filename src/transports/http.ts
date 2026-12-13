@@ -78,13 +78,21 @@ function json(res: http.ServerResponse, status: number, body: unknown, headers: 
   res.end(JSON.stringify(body));
 }
 
+/**
+ * The scopes a client should ask the authorization server for. Clerk advertises
+ * `user:org:read` too, but refuses it to CIMD clients such as Claude
+ * (invalid_scope), and the ordio API resolves locations itself, so it is never
+ * requested. Sent in the metadata and the 401 challenge (MCP scope selection).
+ */
+export const OAUTH_SCOPES = ['openid', 'profile', 'email', 'offline_access'];
+
 export function createHttpHandler(config: Config) {
   /** RFC 9728: the metadata for resource `<origin><path>` lives at `/.well-known/oauth-protected-resource<path>`. */
   const metadataUrlFor = (path: string) => `${config.publicUrl}/.well-known/oauth-protected-resource${path}`;
 
   /** 401 that tells an OAuth-capable client where to sign in (RFC 9728 §5.1). */
   function unauthorized(res: http.ServerResponse, message: string, path: string) {
-    const challenge = config.oauthIssuer && config.publicUrl ? `Bearer resource_metadata="${metadataUrlFor(path)}"` : 'Bearer';
+    const challenge = config.oauthIssuer && config.publicUrl ? `Bearer resource_metadata="${metadataUrlFor(path)}", scope="${OAUTH_SCOPES.join(' ')}"` : 'Bearer';
     json(res, 401, { error: message }, { 'WWW-Authenticate': challenge });
   }
 
@@ -117,6 +125,7 @@ export function createHttpHandler(config: Config) {
         authorization_servers: [config.oauthIssuer],
         bearer_methods_supported: ['header'],
         resource_name: 'ordio',
+        scopes_supported: OAUTH_SCOPES,
       });
       return;
     }
