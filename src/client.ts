@@ -3,7 +3,6 @@
  * All methods attach the Bearer token and org context automatically.
  */
 
-import type { Config } from './config.js';
 import { buildApiError } from './utils/errors.js';
 
 export class OrdioClient {
@@ -11,7 +10,7 @@ export class OrdioClient {
   private readonly orgId: string;
   private readonly headers: Record<string, string>;
 
-  constructor(config: Config) {
+  constructor(config: { apiBaseUrl: string; apiKey: string; orgId: string }) {
     this.baseUrl = config.apiBaseUrl.replace(/\/$/, '');
     this.orgId = config.orgId;
     this.headers = {
@@ -40,7 +39,8 @@ export class OrdioClient {
    * Returns the whole body `{ tools, version }` verbatim — NOT unwrapped via parseResponse.
    */
   async getToolManifest(): Promise<{ tools: unknown[]; version?: string }> {
-    const res = await fetch(this.assistantUrl(), { method: 'GET', headers: this.headers });
+    // surface=mcp: only tools the MCP surface can serve, each with MCP annotations.
+    const res = await fetch(`${this.assistantUrl()}?surface=mcp`, { method: 'GET', headers: this.headers });
     if (!res.ok) {
       throw buildApiError(res.status, await res.json().catch(() => null));
     }
@@ -51,8 +51,8 @@ export class OrdioClient {
    * Execute a single catalog tool through the API gateway.
    * Returns the raw `ToolExecutionResult` body verbatim — NOT unwrapped via parseResponse.
    */
-  async execTool(name: string, args: unknown, confirmToken?: string): Promise<{ kind: string; [key: string]: unknown }> {
-    const body = { args, ...(confirmToken ? { confirmToken } : {}) };
+  async execTool(name: string, args: unknown): Promise<{ kind: string; [key: string]: unknown }> {
+    const body = { args };
     const res = await fetch(this.assistantUrl(name), {
       method: 'POST',
       headers: this.headers,

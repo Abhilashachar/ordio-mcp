@@ -4,7 +4,7 @@
  *
  * The gateway returns one of four `kind`s:
  *   - `result`              → the operation ran; surface `data`.
- *   - `confirm-required`    → the caller must re-submit with the given `confirmToken`.
+ *   - `confirm-required`    → a person must confirm in the ordio app; nothing ran.
  *   - `needs-clarification` → ambiguous input; surface candidates + prompt.
  *   - `denied`              → policy/permission refusal; surface as an MCP error.
  */
@@ -55,13 +55,14 @@ export function formatExecResult(result: ExecResult): TextResult {
     }
 
     case 'confirm-required': {
-      const token = String(result.confirmToken ?? '');
+      // The API withholds the confirm token from agents on purpose (BE-AI-TOOL-001):
+      // a model must not mint and redeem its own confirmation. Nothing has changed.
       const preview = stringify(result.preview);
-      const parts = ['Confirmation required before this action runs.'];
-      if (preview) parts.push(`Preview:\n${preview}`);
-      parts.push(
-        `To proceed, call this tool again with the same arguments plus confirmToken: '${token}'`,
-      );
+      const parts = [
+        'Not done: ordio only makes this kind of change after a person confirms it, and that confirmation cannot be given from here. Nothing has been changed.',
+      ];
+      if (preview) parts.push(`What would change:\n${preview}`);
+      parts.push('Tell the user what would change and that they can make the change themselves in the ordio app. Do not retry this call.');
       return textResult(parts.join('\n\n'));
     }
 
