@@ -81,8 +81,11 @@ Clerk is the authorization server; ordio stays Clerk-only. With OAuth configured
 
 1. A client calls `POST /mcp` with no token and gets `401` with `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"`.
 2. It reads that metadata, finds Clerk as the authorization server, registers itself there (dynamic client registration) and sends the person through Clerk sign-in and consent, where they pick the ordio location(s) to grant.
-3. It calls `/mcp` with the Clerk OAuth access token. This server asks the API which locations the token was granted (`GET /api/v1/assistant/locations`), uses the default one (or `X-Ordio-Org-Id` among the granted ones), and tells the model which location it is in.
-4. The API checks every call itself: Clerk's signature or verify endpoint, `aud` = this server's `/mcp` URL (so a token issued to any other app is refused), the location granted on consent, and current membership. Permissions are the person's ordio role, as in the app.
+3. It calls the server with the Clerk OAuth access token. The server asks the API which locations the token was granted (`GET /api/v1/assistant/locations`):
+   - **One location:** everything works at `/mcp`.
+   - **Several locations at `/mcp`:** only read tools are offered (a change never lands in a guessed location), and the model is told each location's own address.
+   - **`/mcp/<org_id>`:** that one location, every tool. Connect a client to this address to work in a specific location; its OAuth token is then bound to that location by audience.
+4. The API checks every call itself: Clerk's signature or verify endpoint, `aud` = this server's `/mcp` (or `/mcp/<org_id>`) URL so a token issued to any other app is refused, not banned or locked in Clerk, the location granted on consent, and current membership. Permissions are the person's ordio role, as in the app.
 
 OAuth tokens reach only the assistant tool routes, so the REST-backed resources are left out for OAuth callers; the tools cover the same data.
 
@@ -137,7 +140,8 @@ Treat a token like a password: it acts as that person in that location.
 | Path | Purpose |
 |------|---------|
 | `POST /mcp` | Streamable HTTP, stateless, JSON responses |
-| `GET /.well-known/oauth-protected-resource` | RFC 9728 metadata (only with `ORDIO_OAUTH_ISSUER`) |
+| `POST /mcp/<org_id>` | The same, pinned to one location |
+| `GET /.well-known/oauth-protected-resource[/mcp[/<org_id>]]` | RFC 9728 metadata per resource (only with `ORDIO_OAUTH_ISSUER`) |
 | `GET /health` | Liveness |
 
 ## Local development
