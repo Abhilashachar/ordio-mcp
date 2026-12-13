@@ -12,6 +12,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { OrdioClient } from '../client.js';
+import { z } from 'zod';
 import { withErrorHandling } from '../utils/errors.js';
 import { parametersToZodShape, type JsonSchemaObject } from './schema.js';
 import { formatExecResult } from './format.js';
@@ -44,7 +45,17 @@ export async function loadManifestOrEmpty(client: OrdioClient): Promise<Manifest
   }
 }
 
-export function registerCatalogTools(server: McpServer, client: OrdioClient, manifest: Manifest): number {
+/**
+ * Several locations on one connection: every tool takes a required `location`,
+ * and each call goes to the client for exactly that location. Nothing is
+ * guessed, so a change can never land somewhere the model did not name.
+ */
+export interface MultiLocation {
+  locations: Array<{ id: string; name: string }>;
+  clientFor: (orgId: string) => OrdioClient;
+}
+
+export function registerCatalogTools(server: McpServer, client: OrdioClient, manifest: Manifest, multi?: MultiLocation): number {
   // A malformed body (`tools` not an array) degrades to zero tools instead of throwing.
   const tools = (Array.isArray(manifest?.tools) ? manifest.tools : []) as CatalogTool[];
   let registered = 0;
@@ -59,11 +70,22 @@ export function registerCatalogTools(server: McpServer, client: OrdioClient, man
         {
           title,
           description: tool.description ?? '',
-          inputSchema: parametersToZodShape(tool.parameters),
+          inputSchema: multi
+            ? {
+                ...parametersToZodShape(tool.parameters),
+                location: z
+                  .enum(multi.locations.map((l) => l.id) as [string, ...string[]])
+                  .describe(`The ordio location to act in: ${multi.locations.map((l) => `${l.id} = ${l.name}`).join('; ')}`),
+              }
+            : parametersToZodShape(tool.parameters),
           ...(tool.annotations ? { annotations: { title, ...hints } } : {}),
         },
         async (args: Record<string, unknown>) =>
-          withErrorHandling(async () => formatExecResult(await client.execTool(tool.name, args))),
+          withErrorHandling(async () => {
+            if (!multi) return formatExecResult(await client.execTool(tool.name, args));
+            const { location, ...rest } = args;
+            return formatExecResult(await multi.clientFor(String(location)).execTool(tool.name, rest));
+          }),
       );
       registered++;
     } catch (err) {

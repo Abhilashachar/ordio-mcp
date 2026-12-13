@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { OrdioClient } from './client.js';
-import { registerCatalogTools, type Manifest } from './catalog/register.js';
+import { registerCatalogTools, type Manifest, type MultiLocation } from './catalog/register.js';
 import { registerOrganizationResources } from './resources/index.js';
 import { registerWorkflowPrompts } from './prompts/index.js';
 
@@ -19,9 +19,9 @@ const INSTRUCTIONS = [
  * which accept only session tokens (OAuth is confined to the assistant tool
  * routes). The tools cover the same data.
  */
-export function buildServer(client: OrdioClient, manifest: Manifest, locationNote = '', opts: { resources?: boolean } = {}): McpServer {
+export function buildServer(client: OrdioClient, manifest: Manifest, locationNote = '', opts: { resources?: boolean; multi?: MultiLocation } = {}): McpServer {
   const server = new McpServer(SERVER_INFO, { instructions: locationNote ? `${INSTRUCTIONS} ${locationNote}` : INSTRUCTIONS });
-  registerCatalogTools(server, client, manifest);
+  registerCatalogTools(server, client, manifest, opts.multi);
   if (opts.resources !== false) registerOrganizationResources(server, client);
   registerWorkflowPrompts(server);
   return server;

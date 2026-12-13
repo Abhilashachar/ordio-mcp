@@ -162,17 +162,31 @@ describe('streamable HTTP transport', () => {
 });
 
 describe('OAuth access tokens', () => {
-  it('with several locations and none chosen: read tools only, and the per-location addresses', async () => {
+  it('with several locations: every tool, each call names its location', async () => {
     const client = await connect(OAUTH);
     const note = client.getInstructions()!;
-    expect(note).toContain('only read tools');
-    expect(note).toContain('https://mcp.example.com/mcp/org_A');
-    expect(note).toContain('https://mcp.example.com/mcp/org_B');
+    expect(note).toContain('"College St" (org_A)');
+    expect(note).toContain('"Queen St" (org_B)');
+    expect(note).toContain('ask rather than guess');
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(['list_shifts']);
-    const out = await client.callTool({ name: 'list_shifts', arguments: {} });
-    expect(JSON.stringify(out.content)).toContain('Morning');
-    // REST-backed resources are left out: those routes take session tokens only.
+    expect(tools.map((t) => t.name)).toEqual(['list_shifts', 'update_shift']);
+    const loc = (tools[0].inputSchema.properties as Record<string, { enum?: string[] }>).location;
+    expect(loc.enum).toEqual(['org_A', 'org_B']);
+    expect(tools[0].inputSchema.required).toContain('location');
+
+    await client.callTool({ name: 'list_shifts', arguments: { location: 'org_B' } });
+    const exec = seen.filter((x) => x.url.endsWith('/assistant/tools/list_shifts')).pop();
+    expect(exec?.url).toBe('/api/v1/orgs/org_B/assistant/tools/list_shifts');
+    expect(exec?.body).toEqual({ args: {} });
+
+    // No location, or one not offered, is refused before anything reaches the API.
+    const execs = () => seen.filter((x) => x.method === 'POST' && x.url.includes('/assistant/tools/update_shift')).length;
+    const before = execs();
+    const missing = await client.callTool({ name: 'update_shift', arguments: {} });
+    const other = await client.callTool({ name: 'update_shift', arguments: { location: 'org_Z' } });
+    expect(missing.isError).toBe(true);
+    expect(other.isError).toBe(true);
+    expect(execs()).toBe(before);
     await expect(client.listResources()).rejects.toThrow();
     await client.close();
   });
@@ -203,10 +217,10 @@ describe('OAuth access tokens', () => {
     expect(res.status).toBe(403);
   });
 
-  it('403 with a reconnect hint when no location was granted', async () => {
+  it('403 when the account has no usable location', async () => {
     const res = await fetch(`${mcpUrl}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${OAUTH_NO_GRANT}` }, body: '{}' });
     expect(res.status).toBe(403);
-    expect((await res.json()).error).toContain('Reconnect');
+    expect((await res.json()).error).toContain('no location');
   });
 
   it('401 with the OAuth challenge when the API rejects the token', async () => {
@@ -218,10 +232,11 @@ describe('OAuth access tokens', () => {
 
 describe('location ids never reach a URL path unvalidated', () => {
   it.each(['..', 'x/../../../companies', '../companies/ID/shifts#', 'org_A/../org_B', '%2e%2e'])('refuses X-Ordio-Org-Id %j', async (bad) => {
-    const before = seen.length;
+    const execs = () => seen.filter((x) => x.method === 'POST' && x.url.includes('/assistant/tools/update_shift')).length;
+    const before = execs();
     const res = await fetch(`${mcpUrl}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'x-ordio-org-id': bad }, body: '{}' });
     expect(res.status).toBe(400);
-    expect(seen.length).toBe(before); // nothing was sent upstream
+    expect(execs()).toBe(before); // nothing was sent upstream
   });
 });
 
