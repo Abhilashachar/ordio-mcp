@@ -47,7 +47,7 @@ describe('OrdioClient.getToolManifest', () => {
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe('https://api.example.com/api/v1/orgs/org_123/assistant/tools');
+    expect(url).toBe('https://api.example.com/api/v1/orgs/org_123/assistant/tools?surface=mcp');
     expect(init.method).toBe('GET');
     expect(init.headers.Authorization).toBe('Bearer test-key');
   });
@@ -68,36 +68,21 @@ describe('OrdioClient.execTool', () => {
     vi.unstubAllGlobals();
   });
 
-  it('POSTs to the named tool endpoint with { args, confirmToken } and returns the raw result', async () => {
-    const raw = { kind: 'confirm-required', preview: 'p', confirmToken: 'tok', args: { date: '2026-07-03' } };
+  it('POSTs { args } to the named tool endpoint and returns the raw result', async () => {
+    const raw = { kind: 'confirm-required', preview: 'p', args: { date: '2026-07-03' } };
     mockFetchOnce(raw);
     const client = new OrdioClient(config);
 
-    const result = await client.execTool('create_shift', { date: '2026-07-03' }, 'tok');
+    const result = await client.execTool('create_shift', { date: '2026-07-03' });
 
-    // Raw body returned, not unwrapped
     expect(result).toEqual(raw);
-    expect(result.kind).toBe('confirm-required');
-
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('https://api.example.com/api/v1/orgs/org_123/assistant/tools/create_shift');
     expect(init.method).toBe('POST');
     expect(init.headers.Authorization).toBe('Bearer test-key');
-    expect(JSON.parse(init.body)).toEqual({ args: { date: '2026-07-03' }, confirmToken: 'tok' });
-  });
-
-  it('omits confirmToken from the body when not provided', async () => {
-    mockFetchOnce({ kind: 'result', data: { id: '1' } });
-    const client = new OrdioClient(config);
-
-    const result = await client.execTool('list_shifts', {});
-
-    expect(result.kind).toBe('result');
-    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
-    const [, init] = fetchMock.mock.calls[0];
-    expect(JSON.parse(init.body)).toEqual({ args: {} });
-    expect(JSON.parse(init.body)).not.toHaveProperty('confirmToken');
+    // Never a confirmToken: the API refuses agent-supplied confirmations.
+    expect(JSON.parse(init.body)).toEqual({ args: { date: '2026-07-03' } });
   });
 
   it('throws OrdioApiError when exec returns 500', async () => {

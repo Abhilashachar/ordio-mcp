@@ -31,33 +31,19 @@ describe('formatExecResult', () => {
     expect(out.isError).toBeFalsy();
   });
 
-  it("formats kind:'confirm-required' including preview and the confirmToken instruction", () => {
-    const out = formatExecResult({
-      kind: 'confirm-required',
-      preview: 'This will delete 3 shifts',
-      confirmToken: 'tok_abc123',
-      args: { ids: ['a', 'b', 'c'] },
-    });
+  it("formats kind:'confirm-required' as not-done, with the preview and no token or retry", () => {
+    const out = formatExecResult({ kind: 'confirm-required', preview: 'Move 3 shifts to Friday', args: {} });
     const t = text(out);
-    // Explains confirmation is required
-    expect(t.toLowerCase()).toContain('confirm');
-    // Includes the preview summary
-    expect(t).toContain('This will delete 3 shifts');
-    // Instructs to call again with the literal token
-    expect(t).toContain('confirmToken');
-    expect(t).toContain('tok_abc123');
+    expect(t).toContain('Nothing has been changed');
+    expect(t).toContain('Move 3 shifts to Friday');
+    expect(t).toContain('Do not retry');
+    expect(t).not.toContain('confirmToken');
     expect(out.isError).toBeFalsy();
   });
 
   it("formats kind:'confirm-required' with an object preview", () => {
-    const out = formatExecResult({
-      kind: 'confirm-required',
-      preview: { action: 'delete', count: 3 },
-      confirmToken: 'tok_xyz',
-    });
-    const t = text(out);
-    expect(t).toContain('tok_xyz');
-    expect(t).toContain('delete');
+    const t = text(formatExecResult({ kind: 'confirm-required', preview: { action: 'update', count: 3 } }));
+    expect(t).toContain('update');
   });
 
   it("formats kind:'needs-clarification' listing candidates and prompt", () => {

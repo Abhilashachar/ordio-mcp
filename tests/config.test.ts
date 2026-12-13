@@ -1,38 +1,33 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { loadConfig } from '../src/config.js';
 
-describe('loadConfig catalogProxy flag', () => {
-  beforeEach(() => {
-    // Required env so loadConfig() doesn't throw.
-    vi.stubEnv('ORDIO_API_KEY', 'test-key');
-    vi.stubEnv('ORDIO_ORG_ID', 'org_123');
-  });
-  afterEach(() => {
-    vi.unstubAllEnvs();
+describe('loadConfig', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('stdio (default) requires ORDIO_API_KEY and ORDIO_ORG_ID', () => {
+    vi.stubEnv('ORDIO_MCP_TRANSPORT', undefined);
+    vi.stubEnv('ORDIO_API_KEY', undefined);
+    expect(() => loadConfig()).toThrow(/ORDIO_API_KEY/);
+    vi.stubEnv('ORDIO_API_KEY', 'k');
+    vi.stubEnv('ORDIO_ORG_ID', 'org_1');
+    expect(loadConfig()).toMatchObject({ transport: 'stdio', apiKey: 'k', orgId: 'org_1' });
   });
 
-  it('defaults to falsy when ORDIO_CATALOG_PROXY is unset', () => {
-    vi.stubEnv('ORDIO_CATALOG_PROXY', undefined);
-    expect(loadConfig().catalogProxy).toBeFalsy();
+  it('http needs no key or org in the environment: each request brings its own token', () => {
+    vi.stubEnv('ORDIO_MCP_TRANSPORT', 'http');
+    vi.stubEnv('ORDIO_API_KEY', undefined);
+    vi.stubEnv('ORDIO_ORG_ID', undefined);
+    vi.stubEnv('ORDIO_MCP_PUBLIC_URL', 'https://mcp.example.com/');
+    vi.stubEnv('ORDIO_OAUTH_ISSUER', 'https://clerk.example.com');
+    expect(loadConfig()).toMatchObject({
+      transport: 'http',
+      publicUrl: 'https://mcp.example.com',
+      oauthIssuer: 'https://clerk.example.com',
+    });
   });
 
-  it('is true when ORDIO_CATALOG_PROXY=1', () => {
-    vi.stubEnv('ORDIO_CATALOG_PROXY', '1');
-    expect(loadConfig().catalogProxy).toBe(true);
-  });
-
-  it('is true when ORDIO_CATALOG_PROXY=true', () => {
-    vi.stubEnv('ORDIO_CATALOG_PROXY', 'true');
-    expect(loadConfig().catalogProxy).toBe(true);
-  });
-
-  it('is false when ORDIO_CATALOG_PROXY=0', () => {
-    vi.stubEnv('ORDIO_CATALOG_PROXY', '0');
-    expect(loadConfig().catalogProxy).toBe(false);
-  });
-
-  it('is false for any other value', () => {
-    vi.stubEnv('ORDIO_CATALOG_PROXY', 'yes');
-    expect(loadConfig().catalogProxy).toBe(false);
+  it('the old sse value now means http', () => {
+    vi.stubEnv('ORDIO_MCP_TRANSPORT', 'sse');
+    expect(loadConfig().transport).toBe('http');
   });
 });

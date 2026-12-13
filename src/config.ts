@@ -1,21 +1,29 @@
 /**
- * ordio MCP server configuration
- * Reads from environment variables at startup.
+ * ordio MCP server configuration, read from environment variables at startup.
+ *
+ * Two transports:
+ *  - stdio (default): one local user. ORDIO_API_KEY + ORDIO_ORG_ID are required
+ *    because there is no request to carry them.
+ *  - http: a hosted streamable-HTTP endpoint (ChatGPT, Claude, Meta clients).
+ *    Every request carries its own `Authorization: Bearer`, so no key lives in
+ *    the environment and one server serves every user and every location.
  */
 
 export interface Config {
   /** Base URL of the ordio API, e.g. https://api.getordio.com */
   apiBaseUrl: string;
-  /** Clerk API key used as Bearer token for all requests */
-  apiKey: string;
-  /** Organization ID scoped to all org-level tool calls */
-  orgId: string;
-  /** Transport mode: stdio (default) or sse for HTTP clients */
-  transport: 'stdio' | 'sse';
-  /** Port for the SSE HTTP server (only used when transport is 'sse') */
+  transport: 'stdio' | 'http';
+  /** stdio only: Clerk token used as the Bearer for every call. */
+  apiKey?: string;
+  /** stdio only: organization every call is scoped to. */
+  orgId?: string;
+  /** http only: port to listen on. */
   port: number;
-  /** When true, register tools from the API assistant catalog (proxy) instead of the hand-written tool files. Default false. */
-  catalogProxy?: boolean;
+  /** http only: public origin of this server (e.g. https://mcp.getordio.com), for OAuth metadata. */
+  publicUrl?: string;
+  /** http only: OAuth authorization server issuer. When set, the server advertises
+   *  RFC 9728 protected-resource metadata so clients can run the OAuth flow. */
+  oauthIssuer?: string;
 }
 
 function requireEnv(name: string): string {
@@ -27,12 +35,20 @@ function requireEnv(name: string): string {
 }
 
 export function loadConfig(): Config {
-  return {
+  const raw = process.env.ORDIO_MCP_TRANSPORT ?? 'stdio';
+  // `sse` was the old HTTP transport; the deprecated SSE protocol is gone, so it now means http.
+  const transport = raw === 'http' || raw === 'sse' ? 'http' : 'stdio';
+  const base = {
     apiBaseUrl: process.env.ORDIO_API_BASE_URL ?? 'https://api.getordio.com',
-    apiKey: requireEnv('ORDIO_API_KEY'),
-    orgId: requireEnv('ORDIO_ORG_ID'),
-    transport: (process.env.ORDIO_MCP_TRANSPORT ?? 'stdio') as 'stdio' | 'sse',
     port: Number(process.env.ORDIO_MCP_PORT) || 3100,
-    catalogProxy: process.env.ORDIO_CATALOG_PROXY === '1' || process.env.ORDIO_CATALOG_PROXY === 'true',
+  };
+  if (transport === 'stdio') {
+    return { ...base, transport, apiKey: requireEnv('ORDIO_API_KEY'), orgId: requireEnv('ORDIO_ORG_ID') };
+  }
+  return {
+    ...base,
+    transport,
+    publicUrl: process.env.ORDIO_MCP_PUBLIC_URL?.replace(/\/$/, ''),
+    oauthIssuer: process.env.ORDIO_OAUTH_ISSUER,
   };
 }
