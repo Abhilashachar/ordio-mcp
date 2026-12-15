@@ -44,14 +44,38 @@ function candidateLabel(candidate: unknown): string {
   return stringify(candidate);
 }
 
+/**
+ * The API's `links` (absolute ordio URLs for what the call made or read, e.g.
+ * the drafted order) as a text block the model can hand to the person.
+ * Only http(s) URLs with a label are kept; anything else is dropped.
+ */
+function linksBlock(links: unknown): string | null {
+  if (!Array.isArray(links)) return null;
+  const lines = links.flatMap((l) => {
+    if (!l || typeof l !== 'object') return [];
+    const { label, url } = l as Record<string, unknown>;
+    if (typeof label !== 'string' || typeof url !== 'string' || !/^https?:\/\//.test(url)) return [];
+    return [`- ${label}: ${url}`];
+  });
+  if (lines.length === 0) return null;
+  return ['Open in ordio (give the user these links):', ...lines].join('\n');
+}
+
+function withLinks(base: TextResult, links: unknown): TextResult {
+  const block = linksBlock(links);
+  return block ? { ...base, content: [...base.content, { type: 'text', text: block }] } : base;
+}
+
 export function formatExecResult(result: ExecResult): TextResult {
   switch (result.kind) {
     case 'result': {
       const data = result.data;
-      if (data === null || data === undefined) return textResult('Done.');
-      if (Array.isArray(data)) return formatList(data);
-      if (typeof data === 'object') return formatItem(data);
-      return textResult(String(data));
+      let base: TextResult;
+      if (data === null || data === undefined) base = textResult('Done.');
+      else if (Array.isArray(data)) base = formatList(data);
+      else if (typeof data === 'object') base = formatItem(data);
+      else base = textResult(String(data));
+      return withLinks(base, result.links);
     }
 
     case 'confirm-required': {

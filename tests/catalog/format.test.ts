@@ -31,6 +31,27 @@ describe('formatExecResult', () => {
     expect(out.isError).toBeFalsy();
   });
 
+  it("appends the API's deep links to a result, e.g. the drafted order", () => {
+    const out = formatExecResult({
+      kind: 'result',
+      data: { id: 'ord_1', orderNumber: 'PO-1042', status: 'draft' },
+      links: [{ label: 'Order PO-1042', url: 'https://getordio.com/org/org_1/orders/ord_1' }],
+    });
+    const t = text(out);
+    expect(t).toContain('ord_1');
+    expect(t).toContain('- Order PO-1042: https://getordio.com/org/org_1/orders/ord_1');
+  });
+
+  it('drops malformed or non-http links and adds no block when none remain', () => {
+    const out = formatExecResult({
+      kind: 'result',
+      data: 'Done',
+      links: [{ label: 'x', url: 'javascript:alert(1)' }, { url: 'https://a.b' }, 'junk'],
+    });
+    expect(out.content).toHaveLength(1);
+    expect(text(out)).not.toContain('Open in ordio');
+  });
+
   it("formats kind:'confirm-required' as not-done, with the preview and no token or retry", () => {
     const out = formatExecResult({ kind: 'confirm-required', preview: 'Move 3 shifts to Friday', args: {} });
     const t = text(out);
