@@ -33,6 +33,15 @@ What the catalog will not do, on purpose:
 - **No deletes.** The assistant never destroys data; archive and restore tools are there instead.
 - **Confirm-gated writes don't run from here.** Most writes need a person's confirmation in ordio. Over MCP such a call returns a preview of what would change and changes nothing; the API withholds the confirm token so a model can never approve its own write.
 
+### Uploading invoices
+
+`upload_invoice` puts a vendor invoice (PDF, JPEG, PNG, WebP or HEIC, up to 7 MB) into ordio the way the app's Upload button does: the file is stored, the invoice is created as *uploaded*, and ordio reads its lines, totals, number and date in the background. `get_invoice` shows the result (`processing` while it reads, `scanned` when done). It needs the `invoices:create` permission; the read also matches lines to inventory when the person can edit invoices.
+
+- **Local (stdio):** pass `filePath`, a path on your computer; the server reads and sends the file. Only `.pdf`, `.jpg`, `.jpeg`, `.png`, `.webp` and `.heic` paths are read.
+- **Remote (HTTP):** pass the file as base64 in `fileBase64` with its `mimeType`. Requests may be up to 10 MB.
+
+The tool is MCP-only: the in-app assistant and voice can't send a file, so they never see it.
+
 ### Resources
 
 | URI | Description |

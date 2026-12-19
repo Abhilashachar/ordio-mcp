@@ -16,6 +16,8 @@ import { z } from 'zod';
 import { withErrorHandling } from '../utils/errors.js';
 import { parametersToZodShape, type JsonSchemaObject } from './schema.js';
 import { formatExecResult } from './format.js';
+import { LocalFileError, resolveLocalFile, takesFile, withLocalFileParams } from './local-files.js';
+import { mcpError } from '../utils/errors.js';
 
 export interface CatalogTool {
   name: string;
@@ -55,7 +57,11 @@ export interface MultiLocation {
   clientFor: (orgId: string) => OrdioClient;
 }
 
-export function registerCatalogTools(server: McpServer, client: OrdioClient, manifest: Manifest, multi?: MultiLocation): number {
+/**
+ * `localFiles`: the server runs on the person's computer (stdio), so a tool that
+ * takes a file's bytes also takes a `filePath` it reads here (local-files.ts).
+ */
+export function registerCatalogTools(server: McpServer, client: OrdioClient, manifest: Manifest, multi?: MultiLocation, opts: { localFiles?: boolean } = {}): number {
   // A malformed body (`tools` not an array) degrades to zero tools instead of throwing.
   const tools = (Array.isArray(manifest?.tools) ? manifest.tools : []) as CatalogTool[];
   let registered = 0;
@@ -65,6 +71,8 @@ export function registerCatalogTools(server: McpServer, client: OrdioClient, man
     // the rest still register.
     try {
       const { title, ...hints } = tool.annotations ?? {};
+      const localFile = opts.localFiles === true && takesFile(tool.parameters);
+      const parameters = localFile ? withLocalFileParams(tool.parameters!) : tool.parameters;
       server.registerTool(
         tool.name,
         {
@@ -72,16 +80,25 @@ export function registerCatalogTools(server: McpServer, client: OrdioClient, man
           description: tool.description ?? '',
           inputSchema: multi
             ? {
-                ...parametersToZodShape(tool.parameters),
+                ...parametersToZodShape(parameters),
                 location: z
                   .enum(multi.locations.map((l) => l.id) as [string, ...string[]])
                   .describe(`The ordio location to act in: ${multi.locations.map((l) => `${l.id} = ${l.name}`).join('; ')}`),
               }
-            : parametersToZodShape(tool.parameters),
+            : parametersToZodShape(parameters),
           ...(tool.annotations ? { annotations: { title, ...hints } } : {}),
         },
-        async (args: Record<string, unknown>) =>
+        async (rawArgs: Record<string, unknown>) =>
           withErrorHandling(async () => {
+            let args = rawArgs;
+            if (localFile) {
+              try {
+                args = await resolveLocalFile(rawArgs);
+              } catch (err) {
+                if (err instanceof LocalFileError) return mcpError(err.message);
+                throw err;
+              }
+            }
             if (!multi) return formatExecResult(await client.execTool(tool.name, args));
             const { location, ...rest } = args;
             return formatExecResult(await multi.clientFor(String(location)).execTool(tool.name, rest));

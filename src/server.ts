@@ -19,9 +19,9 @@ const INSTRUCTIONS = [
  * which accept only session tokens (OAuth is confined to the assistant tool
  * routes). The tools cover the same data.
  */
-export function buildServer(client: OrdioClient, manifest: Manifest, locationNote = '', opts: { resources?: boolean; multi?: MultiLocation } = {}): McpServer {
+export function buildServer(client: OrdioClient, manifest: Manifest, locationNote = '', opts: { resources?: boolean; multi?: MultiLocation; localFiles?: boolean } = {}): McpServer {
   const server = new McpServer(SERVER_INFO, { instructions: locationNote ? `${INSTRUCTIONS} ${locationNote}` : INSTRUCTIONS });
-  registerCatalogTools(server, client, manifest, opts.multi);
+  registerCatalogTools(server, client, manifest, opts.multi, { localFiles: opts.localFiles });
   if (opts.resources !== false) registerOrganizationResources(server, client);
   registerWorkflowPrompts(server);
   return server;

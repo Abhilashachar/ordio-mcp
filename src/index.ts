@@ -28,7 +28,8 @@ async function main() {
   }
 
   const client = new OrdioClient({ apiBaseUrl: config.apiBaseUrl, apiKey: config.apiKey!, orgId: config.orgId! });
-  const server = buildServer(client, await loadManifestOrEmpty(client));
+  // stdio runs on the person's computer: file tools (upload_invoice) may read a local filePath.
+  const server = buildServer(client, await loadManifestOrEmpty(client), '', { localFiles: true });
   await server.connect(new StdioServerTransport());
   process.stderr.write(`ordio MCP server started (stdio, org: ${config.orgId}, api: ${config.apiBaseUrl})\n`);
 }
