@@ -15,6 +15,13 @@ import { OrdioApiError } from '../utils/errors.js';
 import { buildServer } from '../server.js';
 import type { CatalogTool, Manifest } from '../catalog/register.js';
 
+/**
+ * The SDK caps a request at 4 MiB. A file tool (upload_invoice) carries the
+ * file as base64 in the call, and the API takes up to 7 MB of file (~9.3 MB of
+ * base64), so the MCP request may be as large as the API's own 10 MB cap.
+ */
+export const MAX_MCP_BODY_BYTES = 10 * 1024 * 1024;
+
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
@@ -239,7 +246,7 @@ export function createHttpHandler(config: Config) {
       resources: !oauth,
       multi: multiLocations ? { locations: multiLocations, clientFor } : undefined,
     });
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true, maxRequestBodySize: MAX_MCP_BODY_BYTES });
     res.on('close', () => {
       void transport.close();
       void server.close();
