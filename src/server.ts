@@ -9,8 +9,8 @@ export const SERVER_INFO = { name: 'ordio', version: '0.4.0' };
 export const INSTRUCTIONS = [
   'ordio runs a restaurant: inventory, recipes, menu, ordering, invoices, scheduling, timesheets, pay periods, hiring, training, SOPs, tasks, equipment, kitchen display, sales, reports, reviews, phone calls, table bookings and team chat.',
   'Tools are limited to what the signed-in person may do in ordio. Read tools run freely.',
-  "Changes are real: depending on how the person signed in, a change may be made as soon as you call the tool, so tell them what will change and get their yes first. Never call a tool expecting only a preview.",
-  "Some changes always need the person to confirm in ordio: those calls return a preview and links and change nothing. Say it is not done yet and give them the link.",
+  "Changes that need a person's confirmation return a preview and links and change nothing, however the person signed in. Say it is not done yet and give them the link to make the change in ordio.",
+  'A few quick actions run at once, such as clocking in or bumping a kitchen order: get their yes before calling one. If a result does not say "Not done", the change was made.',
   'When a screen would help, or no tool does what they ask, use get_ordio_link to give them the page.',
   'Nothing can be deleted from here.',
 ].join(' ');

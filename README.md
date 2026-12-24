@@ -32,8 +32,8 @@ The tool list is whatever the signed-in person's ordio role allows, served by `G
 What the catalog will not do, on purpose:
 
 - **No deletes.** The assistant never destroys data; archive and restore tools are there instead.
-- **Some changes are never made from here.** Sensitive ones (inviting someone to log in, promoting someone, retiring an item recipes use, and others the API marks) always return a preview with links, and the person makes the change in ordio.
-- **Other confirm-gated writes depend on the sign-in.** With a session token, the call returns a preview and changes nothing. With OAuth (ChatGPT, Claude and other connectors), the API treats the client's own approval of the tool call as the confirmation, so **the change is made**. Either way the confirm token is never sent to the model.
+- **Confirm-gated writes don't run from here.** Nearly every write needs a person's confirmation. Over MCP, however the person signed in, the call returns a preview with links and changes nothing, and the person makes the change in ordio. The API withholds the confirm token so a model can never approve its own write.
+- **A few quick actions do run:** clocking in, undoing the last change, and working the kitchen board (bump, recall, hold, fire, strike).
 
 Not covered yet: screens that act on several locations at once (company-wide hiring, shift cover, transfers and people). `hq_rollup` reads across locations.
 
@@ -42,6 +42,8 @@ Not covered yet: screens that act on several locations at once (company-wide hir
 The catalog is read from the API, so new tools need no code here, but a running process and a connected client both keep what they loaded. After merging a change to this repo, rebuild and restart: `npm ci && npm run build`, restart the process, then reconnect the client. After an ordio-api deploy that only adds tools, restarting and reconnecting is enough.
 
 ### Uploading invoices
+
+> `upload_invoice` is a confirm-gated write, so with an API that previews for every caller it returns a preview and stores nothing. Upload the file in ordio until there is a confirmation path here.
 
 `upload_invoice` puts a vendor invoice (PDF, JPEG, PNG, WebP or HEIC, up to 7 MB) into ordio the way the app's Upload button does: the file is stored, the invoice is created as *uploaded*, and ordio reads its lines, totals, number and date in the background. `get_invoice` shows the result (`processing` while it reads, `scanned` when done). It needs the `invoices:create` permission; the read also matches lines to inventory when the person can edit invoices.
 
@@ -186,7 +188,7 @@ src/
 Version `0.4.0`: every assistant tool with MCP annotations, streamable HTTP, and Clerk OAuth sign-in (API + server sides built and tested). Still open:
 
 1. **The one-time OAuth setup above:** the Clerk dashboard toggles, the two env values, and HTTPS hosting.
-2. **Confirmation the model cannot answer:** changes that always need a person are preview-only here. Running them needs a confirmation path outside the model, such as MCP elicitation.
+2. **Confirmation the model cannot answer:** confirm-gated changes, invoice uploads included, are preview-only here. Running them needs a confirmation path outside the model, such as MCP elicitation.
 
 ## License
 
