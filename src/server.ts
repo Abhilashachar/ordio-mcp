@@ -4,12 +4,14 @@ import { registerCatalogTools, type Manifest, type MultiLocation } from './catal
 import { registerOrganizationResources } from './resources/index.js';
 import { registerWorkflowPrompts } from './prompts/index.js';
 
-export const SERVER_INFO = { name: 'ordio', version: '0.3.0' };
+export const SERVER_INFO = { name: 'ordio', version: '0.4.0' };
 
-const INSTRUCTIONS = [
-  'ordio runs a restaurant: inventory, recipes, menu, ordering, invoices, scheduling, timesheets, hiring, training, SOPs, kitchen display, sales and reviews.',
+export const INSTRUCTIONS = [
+  'ordio runs a restaurant: inventory, recipes, menu, ordering, invoices, scheduling, timesheets, pay periods, hiring, training, SOPs, tasks, equipment, kitchen display, sales, reports, reviews, phone calls, table bookings and team chat.',
   'Tools are limited to what the signed-in person may do in ordio. Read tools run freely.',
-  "Many changes need a person's confirmation, which cannot be given from here: those calls return a preview, change nothing, and the person can make the change in the ordio app.",
+  "Changes that need a person's confirmation return a preview and links and change nothing, however the person signed in. Say it is not done yet and give them the link to make the change in ordio.",
+  'A few quick actions run at once, such as clocking in or bumping a kitchen order: get their yes before calling one. If a result does not say "Not done", the change was made.',
+  'When a screen would help, or no tool does what they ask, use get_ordio_link to give them the page.',
   'Nothing can be deleted from here.',
 ].join(' ');
 

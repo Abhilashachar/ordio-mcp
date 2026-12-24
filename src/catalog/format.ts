@@ -87,7 +87,8 @@ export function formatExecResult(result: ExecResult): TextResult {
       ];
       if (preview) parts.push(`What would change:\n${preview}`);
       parts.push('Tell the user what would change and that they can make the change themselves in the ordio app. Do not retry this call.');
-      return textResult(parts.join('\n\n'));
+      // The links go to the record or screen where the person makes the change.
+      return withLinks(textResult(parts.join('\n\n')), result.links);
     }
 
     case 'needs-clarification': {

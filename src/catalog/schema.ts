@@ -4,7 +4,8 @@
  * `server.tool(name, desc, shape, handler)` expects.
  *
  * The manifest uses lowercase JSON-Schema type strings
- * (`string | number | integer | boolean | array | object`). Anything this
+ * (`string | number | integer | boolean | array | object`). Nested objects and
+ * lists keep their shape, so a client sees what each item takes. Anything this
  * converter does not understand degrades to `z.any()` so registration can
  * NEVER throw on an unexpected shape.
  */
@@ -27,8 +28,12 @@ export interface JsonSchemaObject {
   required?: string[];
 }
 
-/** Map a single JSON-Schema property to its Zod base type (no optional/describe). */
-function baseSchemaFor(prop: JsonSchemaProperty): ZodTypeAny {
+/** Nesting past this is served as "anything" rather than followed. */
+const MAX_DEPTH = 6;
+
+/** Map a single JSON-Schema property to its Zod type (no optional/describe). */
+function baseSchemaFor(prop: JsonSchemaProperty, depth = 0): ZodTypeAny {
+  if (depth > MAX_DEPTH) return z.any();
   switch (prop.type) {
     case 'string':
       if (Array.isArray(prop.enum) && prop.enum.length > 0) {
@@ -41,19 +46,19 @@ function baseSchemaFor(prop: JsonSchemaProperty): ZodTypeAny {
       return z.number();
     case 'boolean':
       return z.boolean();
-    case 'array': {
-      const itemType = prop.items?.type;
-      if (itemType === 'string') return z.array(z.string());
-      if (itemType === 'number' || itemType === 'integer') return z.array(z.number());
-      if (itemType === 'boolean') return z.array(z.boolean());
-      return z.any();
+    case 'array':
+      return prop.items ? z.array(baseSchemaFor(prop.items, depth + 1)) : z.array(z.any());
+    case 'object': {
+      const fields = parametersToZodShape(prop, depth + 1);
+      // Unknown keys pass through: the API validates, and its error is better than a silently dropped field.
+      return Object.keys(fields).length > 0 ? z.object(fields).passthrough() : z.any();
     }
     default:
       return z.any();
   }
 }
 
-export function parametersToZodShape(parameters?: JsonSchemaObject): ZodRawShape {
+export function parametersToZodShape(parameters?: JsonSchemaObject, depth = 0): ZodRawShape {
   const properties = parameters?.properties;
   if (!properties) return {};
 
@@ -63,7 +68,7 @@ export function parametersToZodShape(parameters?: JsonSchemaObject): ZodRawShape
   for (const [name, prop] of Object.entries(properties)) {
     let schema: ZodTypeAny;
     try {
-      schema = baseSchemaFor(prop ?? {});
+      schema = baseSchemaFor(prop ?? {}, depth);
     } catch {
       // Never let a malformed property break registration.
       schema = z.any();
