@@ -5,7 +5,7 @@
  * Every tool comes from the ordio API's assistant catalog — the same
  * permission-gated gateway the in-app assistant and voice use — so MCP clients
  * get everything ordio's assistant can do, with MCP annotations, and nothing
- * it can't (no deletes, confirm-gated writes stay confirm-gated).
+ * it can't (no deletes, writes run with the caller's own permissions).
  *
  *   stdio (default): ORDIO_API_KEY + ORDIO_ORG_ID, one local user.
  *   http:            ORDIO_MCP_TRANSPORT=http — streamable HTTP at /mcp; each
