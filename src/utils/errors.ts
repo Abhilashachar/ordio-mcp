@@ -33,8 +33,9 @@ function suggestionForStatus(status: number): string {
     case 400:
       return 'Check the request parameters — some fields may be invalid or missing.';
     case 401:
+      return 'The ordio sign-in has expired or was removed. Reconnect ordio and try again.';
     case 403:
-      return 'Authentication failed. Verify ORDIO_API_KEY is valid and has access to this organization.';
+      return "This person's ordio role or location does not allow that. Someone who manages roles in ordio can change it.";
     case 404:
       return 'Resource not found. Use a list tool to find valid IDs.';
     case 409:
@@ -52,6 +53,11 @@ function suggestionForStatus(status: number): string {
 export function buildApiError(status: number, body: unknown): OrdioApiError {
   const err = body as { message?: string; error?: string; errors?: unknown };
   const msg = err?.message ?? err?.error ?? `HTTP ${status}`;
+  // The API's own wording tells people to subscribe. A directory listing may not
+  // sell, so from here it only says what is wrong and who can look into it.
+  if (status === 403 && err?.error === 'Subscription required') {
+    return new OrdioApiError('This ordio location is not active right now.', status, undefined, 'The owner can check its status in ordio.');
+  }
   const suggestion = suggestionForStatus(status);
   return new OrdioApiError(msg, status, err?.errors, suggestion);
 }

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "ordio": {
+      "type": "streamable-http",
+      "url": "https://api.getordio.com/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://clerk.getordio.com/oauth/authorize",
+            "tokenUrl": "https://clerk.getordio.com/oauth/token",
+            "authorizationServerBase": "https://clerk.getordio.com",
+            "resource": "https://api.getordio.com/mcp",
+            "client": { "mode": "cimd" },
+            "baseScopes": ["openid", "profile", "email", "offline_access"],
+            "defaultScopes": ["openid", "profile", "email", "offline_access"]
+          }
+        }
+      }
+    }
+  }
+}

@@ -32,6 +32,7 @@ The tool list is whatever the signed-in person's ordio role allows, served by `G
 What the catalog will not do, on purpose:
 
 - **No deletes.** The assistant never destroys data; archive and restore tools are there instead.
+
 **Changes run at once.** A change made here goes through in the same call, with the signed-in person's own ordio role and location permissions, as it would in the app. It is written to the activity log, and `revert_action` undoes the latest one for 10 minutes when that kind of change can be undone. There is no preview, so keep your MCP client's own approval prompt on for the tools you want to check first. Clerk API keys can only read.
 
 Not covered yet: screens that act on several locations at once (company-wide hiring, shift cover, transfers and people). `hq_rollup` reads across locations.
@@ -96,7 +97,7 @@ claude mcp add --transport http ordio https://<your-host>/mcp \
 Clerk is the authorization server; ordio stays Clerk-only. With OAuth configured:
 
 1. A client calls `POST /mcp` with no token and gets `401` with `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"`.
-2. It reads that metadata, finds Clerk as the authorization server, registers itself there (dynamic client registration) and sends the person through Clerk sign-in and consent, where they pick the ordio location(s) to grant.
+2. It reads that metadata, finds Clerk as the authorization server, identifies itself there (client ID metadata document, or dynamic client registration where that is on) and sends the person through Clerk sign-in and consent, where they pick the ordio location(s) to grant.
 3. It calls the server with the Clerk OAuth access token. The server asks the API which locations the token was granted (`GET /api/v1/assistant/locations`):
    - **One location:** everything works at `/mcp`.
    - **Several locations at `/mcp`:** every tool, each with a required `location` argument listing the person's locations; the model is told to ask when the person has not said which. Nothing is guessed.
@@ -147,6 +148,7 @@ Claude Desktop: add to `claude_desktop_config.json`:
 | `ORDIO_ORG_ID` | stdio, required | — | Location every call is scoped to |
 | `ORDIO_MCP_PORT` | http | `3100` | Listen port |
 | `ORDIO_MCP_PUBLIC_URL` | http | — | Public origin, used in OAuth metadata |
+| `OPENAI_APPS_CHALLENGE` | http | — | The token OpenAI's portal shows to prove domain ownership (public by design) |
 | `ORDIO_OAUTH_ISSUER` | http | — | OAuth authorization server; enables protected-resource metadata |
 
 Treat a token like a password: it acts as that person in that location.
@@ -158,6 +160,7 @@ Treat a token like a password: it acts as that person in that location.
 | `POST /mcp` | Streamable HTTP, stateless, JSON responses |
 | `POST /mcp/<org_id>` | The same, pinned to one location |
 | `GET /.well-known/oauth-protected-resource[/mcp[/<org_id>]]` | RFC 9728 metadata per resource (only with `ORDIO_OAUTH_ISSUER`) |
+| `GET /.well-known/openai-apps-challenge` | OpenAI domain check: the token as plain text, 404 while unset |
 | `GET /health` | Liveness |
 
 ## Local development
@@ -182,9 +185,9 @@ src/
 
 ## Status
 
-Version `0.5.0`: every assistant tool with MCP annotations, streamable HTTP, and Clerk OAuth sign-in (API + server sides built and tested). Still open:
+Version `0.6.0`. Live at **`https://api.getordio.com/mcp`** with Clerk OAuth sign-in. Setup steps for people using it: [getordio.com/connect](https://getordio.com/connect/).
 
-- **The one-time OAuth setup above:** the Clerk dashboard toggles, the two env values, and HTTPS hosting.
+The listing text, ChatGPT plugin package and submission steps for the Claude and ChatGPT directories are in [`directory/`](directory/README.md).
 
 ## License
 

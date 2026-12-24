@@ -24,6 +24,9 @@ export interface Config {
   /** http only: OAuth authorization server issuer. When set, the server advertises
    *  RFC 9728 protected-resource metadata so clients can run the OAuth flow. */
   oauthIssuer?: string;
+  /** http only: the domain-verification token OpenAI issues when ordio is submitted to
+   *  the ChatGPT directory. Public by design; served as plain text while it is set. */
+  openaiAppsChallenge?: string;
 }
 
 function requireEnv(name: string): string {
@@ -50,5 +53,6 @@ export function loadConfig(): Config {
     transport,
     publicUrl: process.env.ORDIO_MCP_PUBLIC_URL?.replace(/\/$/, ''),
     oauthIssuer: process.env.ORDIO_OAUTH_ISSUER,
+    openaiAppsChallenge: process.env.OPENAI_APPS_CHALLENGE?.trim() || undefined,
   };
 }

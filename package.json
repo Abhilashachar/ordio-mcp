@@ -1,6 +1,6 @@
 {
   "name": "ordio-mcp",
-  "version": "0.1.0",
+  "version": "0.6.0",
   "description": "MCP server that wraps the ordio API — lets AI agents call ordio endpoints as tools",
   "type": "module",
   "main": "dist/index.js",
@@ -10,7 +10,8 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src/",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:plugin": "sh directory/openai/build-zip.sh"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
