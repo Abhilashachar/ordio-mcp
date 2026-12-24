@@ -10,8 +10,9 @@ The [Model Context Protocol](https://modelcontextprotocol.io) is an open standar
 
 ## Highlights
 
-- **Every tool ordio's assistant has** (about 240 today) across inventory, recipes, menu, purchase orders, invoices, vendors, scheduling, shift requests, availability, timesheets and the time clock, hiring, onboarding, training, SOPs, tasks, kitchen display and stations, counts, sales, labor, forecasts, reviews, team chat, alerts, Oracle and multi-location rollups
+- **Every tool ordio's assistant has** (about 330 today) across inventory, recipes, menu, purchase orders, invoices, vendors, scheduling, shift requests, availability, timesheets and the time clock, hiring, onboarding, training, SOPs, tasks, kitchen display and stations, counts, sales, labor, owner reports, pay periods, forecasts, reviews, phone calls, table bookings, team chat, alerts, support tickets, Oracle and multi-location rollups
 - **One catalog, no drift:** tools come from the ordio API's assistant catalog, the same permission-gated gateway the in-app assistant and voice use. A tool added to ordio appears here with no change to this repo
+- **Links back into ordio:** answers and previews carry links to the record or screen they are about, and `get_ordio_link` opens any page by name
 - **MCP tool annotations on every tool:** `title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`, so ChatGPT, Claude, Meta and other clients can auto-run reads and ask before writes
 - **Streamable HTTP** (MCP spec 2025-06-18) for hosted clients, plus **stdio** for local ones
 - Per-caller scoping: each person sees only the tools their ordio role allows, in their own location
@@ -26,12 +27,19 @@ The tool list is whatever the signed-in person's ordio role allows, served by `G
 | `readOnlyHint` | the tool does not write |
 | `destructiveHint` | any write except a pure addition or a reversible flag (create, add, log, assign, mark read, snooze, clock in, restore…); money, bulk and removal tiers are always destructive |
 | `idempotentHint` | reads, and writes that set a state (update, set, archive, approve, publish, dismiss…) |
-| `openWorldHint` | only tools that reach outside ordio: `reply_to_review` (public Google reply), `sync_square_sales` |
+| `openWorldHint` | tools that reach outside ordio, such as `reply_to_review` (public Google reply), `invite_team_member` (email), `call_staff` (phone), `sync_square_sales` |
 
 What the catalog will not do, on purpose:
 
 - **No deletes.** The assistant never destroys data; archive and restore tools are there instead.
-- **Confirm-gated writes don't run from here.** Most writes need a person's confirmation in ordio. Over MCP such a call returns a preview of what would change and changes nothing; the API withholds the confirm token so a model can never approve its own write.
+- **Some changes are never made from here.** Sensitive ones (inviting someone to log in, promoting someone, retiring an item recipes use, and others the API marks) always return a preview with links, and the person makes the change in ordio.
+- **Other confirm-gated writes depend on the sign-in.** With a session token, the call returns a preview and changes nothing. With OAuth (ChatGPT, Claude and other connectors), the API treats the client's own approval of the tool call as the confirmation, so **the change is made**. Either way the confirm token is never sent to the model.
+
+Not covered yet: screens that act on several locations at once (company-wide hiring, shift cover, transfers and people). `hq_rollup` reads across locations.
+
+### Picking up new tools
+
+The catalog is read from the API, so new tools need no code here, but a running process and a connected client both keep what they loaded. After merging a change to this repo, rebuild and restart: `npm ci && npm run build`, restart the process, then reconnect the client. After an ordio-api deploy that only adds tools, restarting and reconnecting is enough.
 
 ### Uploading invoices
 
@@ -175,10 +183,10 @@ src/
 
 ## Status
 
-Version `0.3.0`: every assistant tool with MCP annotations, streamable HTTP, and Clerk OAuth sign-in (API + server sides built and tested). Still open:
+Version `0.4.0`: every assistant tool with MCP annotations, streamable HTTP, and Clerk OAuth sign-in (API + server sides built and tested). Still open:
 
 1. **The one-time OAuth setup above:** the Clerk dashboard toggles, the two env values, and HTTPS hosting.
-2. **Confirm-gated writes from MCP:** they preview only. Running them needs a human-confirmation path the model cannot answer, such as MCP elicitation.
+2. **Confirmation the model cannot answer:** changes that always need a person are preview-only here. Running them needs a confirmation path outside the model, such as MCP elicitation.
 
 ## License
 

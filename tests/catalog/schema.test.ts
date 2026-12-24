@@ -113,21 +113,43 @@ describe('parametersToZodShape', () => {
     expect(parametersToZodShape({ type: 'object' })).toEqual({});
   });
 
-  it('falls back to z.any() for unknown/complex types without throwing', () => {
+  it('keeps the shape of nested objects and lists of objects', () => {
     const shape = parametersToZodShape({
       type: 'object',
       properties: {
-        nested: { type: 'object', properties: { a: { type: 'string' } } },
-        objList: { type: 'array', items: { type: 'object' } },
-        weird: { type: 'somethingElse' },
+        lines: {
+          type: 'array',
+          items: { type: 'object', properties: { item: { type: 'string', description: 'Item id' }, qty: { type: 'number' }, note: { type: 'string' } }, required: ['item', 'qty'] },
+        },
+        days: { type: 'array', items: { type: 'string', enum: ['mon', 'tue'] } },
+        grid: { type: 'array', items: { type: 'array', items: { type: 'number' } } },
       },
-      required: ['nested'],
+      required: ['lines'],
     });
-    // Accepts anything, never throws
-    expect(shape.nested.safeParse({ a: 'x' }).success).toBe(true);
-    expect(shape.nested.safeParse('whatever').success).toBe(true);
+    expect(shape.lines.safeParse([{ item: 'i1', qty: 2 }]).success).toBe(true);
+    expect(shape.lines.safeParse([{ item: 'i1' }]).success).toBe(false);
+    expect(shape.days.safeParse(['wed']).success).toBe(false);
+    expect(shape.grid.safeParse([[1, 2]]).success).toBe(true);
+    // A key the schema does not list reaches the API, which can say what is wrong with it.
+    expect(shape.lines.parse([{ item: 'i1', qty: 2, extra: true }])).toEqual([{ item: 'i1', qty: 2, extra: true }]);
+  });
+
+  it('serves a shapeless or unknown type as anything, without throwing', () => {
+    const shape = parametersToZodShape({
+      type: 'object',
+      properties: { bare: { type: 'object' }, objList: { type: 'array', items: { type: 'object' } }, anyList: { type: 'array' }, weird: { type: 'somethingElse' } },
+      required: ['bare'],
+    });
+    expect(shape.bare.safeParse('whatever').success).toBe(true);
     expect(shape.objList.safeParse([{ a: 1 }]).success).toBe(true);
+    expect(shape.anyList.safeParse([1, 'a']).success).toBe(true);
     expect(shape.weird.safeParse(123).success).toBe(true);
+  });
+
+  it('does not follow a schema that nests into itself forever', () => {
+    const loop: { type: string; properties: Record<string, unknown> } = { type: 'object', properties: {} };
+    loop.properties.child = loop;
+    expect(() => parametersToZodShape(loop as never)).not.toThrow();
   });
 
   it('never throws for a malformed enum (empty array)', () => {

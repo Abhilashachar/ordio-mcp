@@ -62,6 +62,12 @@ describe('formatExecResult', () => {
     expect(out.isError).toBeFalsy();
   });
 
+  it('gives a preview the link where the person makes the change', () => {
+    const t = text(formatExecResult({ kind: 'confirm-required', preview: 'Archive "Lentils"', links: [{ label: 'Inventory item', url: 'https://getordio.com/org/o/inventory/i1' }] }));
+    expect(t).toContain('Nothing has been changed');
+    expect(t).toContain('- Inventory item: https://getordio.com/org/o/inventory/i1');
+  });
+
   it("formats kind:'confirm-required' with an object preview", () => {
     const t = text(formatExecResult({ kind: 'confirm-required', preview: { action: 'update', count: 3 } }));
     expect(t).toContain('update');
