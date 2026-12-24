@@ -29,7 +29,19 @@ describe('buildApiError', () => {
 
   it('provides suggestion for 401', () => {
     const err = buildApiError(401, { message: 'Unauthorized' });
-    expect(err.suggestion).toContain('ORDIO_API_KEY');
+    expect(err.suggestion).toContain('Reconnect ordio');
+  });
+
+  it('403 names the role, not the sign-in', () => {
+    const { suggestion } = buildApiError(403, { message: 'Forbidden' });
+    expect(suggestion).toContain('role');
+    expect(suggestion).not.toContain('sign-in');
+  });
+
+  it('an inactive location is reported without a sales message', () => {
+    const err = buildApiError(403, { error: 'Subscription required', message: 'Your trial has expired. Please subscribe to continue.' });
+    expect(`${err.message} ${err.suggestion}`).not.toMatch(/subscri|trial|upgrade/i);
+    expect(err.message).toContain('not active');
   });
 
   it('provides suggestion for 429', () => {

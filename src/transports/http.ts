@@ -101,6 +101,11 @@ function json(res: http.ServerResponse, status: number, body: unknown, headers: 
  */
 export const OAUTH_SCOPES = ['openid', 'profile', 'email', 'offline_access'];
 
+/** Public pages about this server, linked from its metadata (RFC 9728) and both directory listings. */
+export const DOCS_URL = 'https://getordio.com/connect/';
+export const PRIVACY_URL = 'https://getordio.com/privacy-policy/';
+export const TERMS_URL = 'https://getordio.com/terms-of-service/';
+
 export function createHttpHandler(config: Config) {
   /** RFC 9728: the metadata for resource `<origin><path>` lives at `/.well-known/oauth-protected-resource<path>`. */
   const metadataUrlFor = (path: string) => `${config.publicUrl}/.well-known/oauth-protected-resource${path}`;
@@ -126,6 +131,17 @@ export function createHttpHandler(config: Config) {
       return;
     }
 
+    // OpenAI's domain check: the exact token, as plain text, and nothing else.
+    if (rawPath === '/.well-known/openai-apps-challenge' && req.method === 'GET') {
+      if (!config.openaiAppsChallenge) {
+        json(res, 404, { error: 'Not found' });
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(config.openaiAppsChallenge);
+      return;
+    }
+
     // RFC 9728 protected-resource metadata, one document per resource
     // (`/mcp`, or a per-location `/mcp/org_…`). Only once an issuer is configured.
     const WELL_KNOWN = '/.well-known/oauth-protected-resource';
@@ -141,6 +157,9 @@ export function createHttpHandler(config: Config) {
         bearer_methods_supported: ['header'],
         resource_name: 'ordio',
         scopes_supported: OAUTH_SCOPES,
+        resource_documentation: DOCS_URL,
+        resource_policy_uri: PRIVACY_URL,
+        resource_tos_uri: TERMS_URL,
       });
       return;
     }

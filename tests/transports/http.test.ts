@@ -154,7 +154,24 @@ describe('streamable HTTP transport', () => {
       bearer_methods_supported: ['header'],
       resource_name: 'ordio',
       scopes_supported: ['openid', 'profile', 'email', 'offline_access'],
+      resource_documentation: 'https://getordio.com/connect/',
+      resource_policy_uri: 'https://getordio.com/privacy-policy/',
+      resource_tos_uri: 'https://getordio.com/terms-of-service/',
     });
+  });
+
+  it('answers the OpenAI domain check with the exact token, and 404s while none is set', async () => {
+    const path = '/.well-known/openai-apps-challenge';
+    expect((await fetch(`${mcpUrl}${path}`)).status).toBe(404);
+
+    const handler = createHttpHandler({ transport: 'http', apiBaseUrl: 'http://127.0.0.1:1', port: 0, openaiAppsChallenge: 'tok-123' });
+    const server = http.createServer((q, s) => void handler(q, s));
+    await new Promise<void>((r) => server.listen(0, r));
+    const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/plain');
+    expect(await res.text()).toBe('tok-123');
+    server.close();
   });
 
   it('400s when no location can be determined', async () => {

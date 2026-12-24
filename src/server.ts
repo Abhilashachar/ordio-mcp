@@ -4,7 +4,7 @@ import { registerCatalogTools, type Manifest, type MultiLocation } from './catal
 import { registerOrganizationResources } from './resources/index.js';
 import { registerWorkflowPrompts } from './prompts/index.js';
 
-export const SERVER_INFO = { name: 'ordio', version: '0.5.0' };
+export const SERVER_INFO = { name: 'ordio', title: 'ordio', websiteUrl: 'https://getordio.com/connect/', version: '0.6.0' };
 
 export const INSTRUCTIONS = [
   'ordio runs a restaurant: inventory, recipes, menu, ordering, invoices, scheduling, timesheets, pay periods, hiring, training, SOPs, tasks, equipment, kitchen display, sales, reports, reviews, phone calls, table bookings and team chat.',

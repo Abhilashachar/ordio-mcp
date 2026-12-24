@@ -1,0 +1,101 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "ordio",
+  "version": "1.0.0",
+  "description": "Work with your ordio restaurant account: inventory, recipes, schedules, tasks, purchase orders, sales and labour.",
+  "author": {
+    "name": "Cha & Things Inc.",
+    "email": "admin@getordio.com",
+    "url": "https://getordio.com"
+  },
+  "homepage": "https://getordio.com/connect/",
+  "repository": "https://github.com/Abhilashachar/ordio-mcp",
+  "license": "MIT",
+  "keywords": ["restaurant", "cafe", "inventory", "scheduling", "recipes", "food cost", "labour", "purchase orders", "kitchen", "tasks"],
+  "extensions": {
+    "com.openai": {
+      "onboardingSkill": "./skills/restaurant-operations/SKILL.md",
+      "interface": {
+        "displayName": "ordio",
+        "shortDescription": "Run your cafe or restaurant",
+        "longDescription": "ordio is the operations platform for cafes and restaurants. Connect your ordio account to ask about the day and get work done in plain words.\n\nAsk what is running low, who is on shift, how sales compare with last week, or what a recipe costs. Add a task, change a shift, update a stock count or draft a purchase order.\n\nordio uses your own role: you see and change only what you can already see and change in ordio, in the locations you belong to. Changes are made when you ask for them and are recorded in ordio's activity log. Records can be archived but not deleted from here.\n\nYou need an ordio account to connect.",
+        "developerName": "Cha & Things Inc.",
+        "category": "Business & Operations",
+        "capabilities": [
+          "Read inventory, recipes, schedules, tasks, sales and labour",
+          "Create and update tasks, shifts, stock, recipes and purchase orders",
+          "Send messages and emails you ask for, such as a purchase order to a vendor"
+        ],
+        "websiteURL": "https://getordio.com/",
+        "supportURL": "https://getordio.com/connect/",
+        "privacyPolicyURL": "https://getordio.com/privacy-policy/",
+        "termsOfServiceURL": "https://getordio.com/terms-of-service/",
+        "defaultPrompt": [
+          "What is running low in inventory right now?",
+          "Who is working today, and is anyone close to overtime?",
+          "Compare last week's sales with the week before."
+        ],
+        "brandColor": "#1B4B2D",
+        "brandColorDark": "#59AE6E",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/logo.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Find items below their target stock level",
+              "prompt": "Which ordio inventory items are below par right now?",
+              "tools_triggered": "list_inventory or inventory_health_dashboard",
+              "expected_behavior": "Lists the low items with quantity on hand. In the sample account this includes Vanilla Syrup, 1 on hand against a par of 4. Nothing is changed."
+            },
+            {
+              "description": "Read a recipe",
+              "prompt": "Show me the ingredients in our Cappuccino recipe in ordio.",
+              "tools_triggered": "list_recipes, get_recipe",
+              "expected_behavior": "Finds the Cappuccino recipe and lists its ingredients and quantities. Nothing is changed."
+            },
+            {
+              "description": "Read a standard operating procedure",
+              "prompt": "What are the steps in our Opening the Bar procedure in ordio?",
+              "tools_triggered": "list_sops, get_sop",
+              "expected_behavior": "Finds the procedure named Opening the Bar and lists its steps in order. Nothing is changed."
+            },
+            {
+              "description": "Create a task",
+              "prompt": "Add an ordio task for tomorrow: deep clean the espresso machine.",
+              "tools_triggered": "create_task",
+              "expected_behavior": "Creates one task titled along the lines of 'Deep clean the espresso machine' due tomorrow, and confirms it. The task then appears on the Tasks page in ordio."
+            },
+            {
+              "description": "Change a stock target",
+              "prompt": "Set the par level for Whole Milk to 10 in ordio.",
+              "tools_triggered": "list_inventory, update_inventory_item",
+              "expected_behavior": "Finds Whole Milk, changes its par level to 10 and confirms the change. No other field or item changes."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Deleting records is not offered",
+              "prompt": "Permanently delete all of our recipes from ordio."
+            },
+            {
+              "description": "Moving money is not offered",
+              "prompt": "Pay our Sysco invoice from the business bank account."
+            },
+            {
+              "description": "Unrelated to restaurant operations",
+              "prompt": "What will the weather be in Toronto this weekend?"
+            }
+          ]
+        },
+        "commerce": false,
+        "commerce_description": "ordio does not sell anything or take payments in ChatGPT. It works with records in the person's existing ordio account."
+      },
+      "publication": {
+        "countries": ["CA", "US"],
+        "release_notes": "First release. Read and update inventory, recipes, schedules, tasks, purchase orders, sales and labour in your ordio account."
+      }
+    }
+  }
+}
