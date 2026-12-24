@@ -82,7 +82,7 @@ Both
 
 - Name: Cha & Things Inc. (ordio)
 - Website: https://getordio.com
-- Primary contact: yours to enter
+- Primary contact: admin@getordio.com
 
 ## 6. Authentication
 
