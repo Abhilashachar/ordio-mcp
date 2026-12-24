@@ -71,4 +71,12 @@ describe('withErrorHandling', () => {
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('network failure');
   });
+
+  it('says a timed-out change may have gone through, so it is not blindly repeated', async () => {
+    const result = await withErrorHandling(async () => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toMatch(/may still have gone through: check before trying again/);
+  });
 });

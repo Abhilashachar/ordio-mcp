@@ -66,6 +66,9 @@ export function withErrorHandling(
       if (err.suggestion) parts.push(err.suggestion);
       return mcpError(parts.join('\n'));
     }
+    if (err instanceof Error && err.name === 'TimeoutError') {
+      return mcpError('ordio took too long to answer. If this was a change, it may still have gone through: check before trying again.');
+    }
     const message = err instanceof Error ? err.message : String(err);
     return mcpError(`Unexpected error: ${message}`);
   });

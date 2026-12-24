@@ -12,7 +12,7 @@ The [Model Context Protocol](https://modelcontextprotocol.io) is an open standar
 
 - **Every tool ordio's assistant has** (about 330 today) across inventory, recipes, menu, purchase orders, invoices, vendors, scheduling, shift requests, availability, timesheets and the time clock, hiring, onboarding, training, SOPs, tasks, kitchen display and stations, counts, sales, labor, owner reports, pay periods, forecasts, reviews, phone calls, table bookings, team chat, alerts, support tickets, Oracle and multi-location rollups
 - **One catalog, no drift:** tools come from the ordio API's assistant catalog, the same permission-gated gateway the in-app assistant and voice use. A tool added to ordio appears here with no change to this repo
-- **Links back into ordio:** answers and previews carry links to the record or screen they are about, and `get_ordio_link` opens any page by name
+- **Links back into ordio:** answers carry links to the record or screen they are about, and `get_ordio_link` opens any page by name
 - **MCP tool annotations on every tool:** `title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`, so ChatGPT, Claude, Meta and other clients can auto-run reads and ask before writes
 - **Streamable HTTP** (MCP spec 2025-06-18) for hosted clients, plus **stdio** for local ones
 - Per-caller scoping: each person sees only the tools their ordio role allows, in their own location
@@ -32,8 +32,7 @@ The tool list is whatever the signed-in person's ordio role allows, served by `G
 What the catalog will not do, on purpose:
 
 - **No deletes.** The assistant never destroys data; archive and restore tools are there instead.
-- **Confirm-gated writes don't run from here.** Nearly every write needs a person's confirmation. Over MCP, however the person signed in, the call returns a preview with links and changes nothing, and the person makes the change in ordio. The API withholds the confirm token so a model can never approve its own write.
-- **A few quick actions do run:** clocking in, undoing the last change, and working the kitchen board (bump, recall, hold, fire, strike).
+**Changes run at once.** A change made here goes through in the same call, with the signed-in person's own ordio role and location permissions, as it would in the app. It is written to the activity log, and `revert_action` undoes the latest one for 10 minutes when that kind of change can be undone. There is no preview, so keep your MCP client's own approval prompt on for the tools you want to check first. Clerk API keys can only read.
 
 Not covered yet: screens that act on several locations at once (company-wide hiring, shift cover, transfers and people). `hq_rollup` reads across locations.
 
@@ -42,8 +41,6 @@ Not covered yet: screens that act on several locations at once (company-wide hir
 The catalog is read from the API, so new tools need no code here, but a running process and a connected client both keep what they loaded. After merging a change to this repo, rebuild and restart: `npm ci && npm run build`, restart the process, then reconnect the client. After an ordio-api deploy that only adds tools, restarting and reconnecting is enough.
 
 ### Uploading invoices
-
-> `upload_invoice` is a confirm-gated write, so with an API that previews for every caller it returns a preview and stores nothing. Upload the file in ordio until there is a confirmation path here.
 
 `upload_invoice` puts a vendor invoice (PDF, JPEG, PNG, WebP or HEIC, up to 7 MB) into ordio the way the app's Upload button does: the file is stored, the invoice is created as *uploaded*, and ordio reads its lines, totals, number and date in the background. `get_invoice` shows the result (`processing` while it reads, `scanned` when done). It needs the `invoices:create` permission; the read also matches lines to inventory when the person can edit invoices.
 
@@ -185,10 +182,9 @@ src/
 
 ## Status
 
-Version `0.4.0`: every assistant tool with MCP annotations, streamable HTTP, and Clerk OAuth sign-in (API + server sides built and tested). Still open:
+Version `0.5.0`: every assistant tool with MCP annotations, streamable HTTP, and Clerk OAuth sign-in (API + server sides built and tested). Still open:
 
-1. **The one-time OAuth setup above:** the Clerk dashboard toggles, the two env values, and HTTPS hosting.
-2. **Confirmation the model cannot answer:** confirm-gated changes, invoice uploads included, are preview-only here. Running them needs a confirmation path outside the model, such as MCP elicitation.
+- **The one-time OAuth setup above:** the Clerk dashboard toggles, the two env values, and HTTPS hosting.
 
 ## License
 

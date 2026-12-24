@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { INSTRUCTIONS } from '../src/server.js';
 
-// A model that thinks a preview was a change tells the person it is done; one that thinks every
-// call only previews runs a quick action nobody asked for.
+// A model that thinks a call only previews makes a change nobody asked for.
 describe('server instructions', () => {
-  it('say confirm-gated changes only preview, and that some actions run', () => {
-    expect(INSTRUCTIONS).toMatch(/return a preview and links and change nothing/);
+  it('say changes run at once and never promise a preview', () => {
     expect(INSTRUCTIONS).toMatch(/run at once/);
+    expect(INSTRUCTIONS).not.toMatch(/return a preview/);
+    expect(INSTRUCTIONS).toMatch(/only when the person asked/);
   });
   it('point to get_ordio_link', () => {
     expect(INSTRUCTIONS).toContain('get_ordio_link');
